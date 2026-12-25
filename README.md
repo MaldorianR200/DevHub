@@ -6,7 +6,7 @@
 
 3D-визуализация в браузере, интерфейсы на Angular и серверная разработка на Java
 
-[Резюме в PDF](assets/Stanislav-Zelenkov.pdf) · [Проекты](#проекты) · [Запуск](#запуск) · [Дизайн](DESIGN.md) · [Telegram](https://t.me/Sstanislavsky)
+[Открыть сайт](https://maldorianr200.github.io/DevHub/) · [Резюме в PDF](assets/Stanislav-Zelenkov.pdf) · [Проекты](#проекты) · [Запуск](#запуск) · [Дизайн](DESIGN.md) · [Telegram](https://t.me/Sstanislavsky)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/dark.jpg">
@@ -36,6 +36,8 @@
 Чтобы повернуть модель, потяните её мышью или пальцем. С клавиатуры выберите сцену клавишей **Tab** и меняйте ракурс стрелками. **Home** вернёт исходный вид, **Esc** закроет развёрнутую сцену.
 
 ## Разработка
+
+После каждого обновления `main` [GitHub Actions](https://github.com/MaldorianR200/DevHub/actions/workflows/pages.yml) собирает сайт и публикует содержимое `dist/` на GitHub Pages.
 
 Для сборки нужен Node.js с npm. Для тестов и экспорта резюме установите Google Chrome.
 
