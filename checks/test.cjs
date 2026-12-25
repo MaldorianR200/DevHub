@@ -72,6 +72,61 @@ async function checkFurniture(page, scene) {
   console.log(scene, 'controls OK');
 }
 
+async function checkKitchens(page, choose) {
+  const snapshot = () => page.evaluate(async () => {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return document.querySelector('canvas').toDataURL('image/jpeg', 0.4);
+  });
+  assert.equal(await page.locator('[data-finish]:visible').count(), 6);
+  assert.equal(await page.locator('[data-worktop]:visible').count(), 5);
+  const layouts = new Set();
+  for (const [layout, finish, top] of [
+    ['linear', 'sage', 'oak'],
+    ['lshape', 'linen', 'granite'],
+    ['ushape', 'oak', 'marble'],
+    ['island', 'walnut', 'terrazzo'],
+  ]) {
+    await choose(layout);
+    const before = await snapshot();
+    layouts.add(before);
+    await page.click('[data-finish="' + finish + '"]');
+    const changed = await snapshot();
+    assert.ok(changed !== before, 'Facade did not change: ' + layout);
+    await page.click('[data-worktop="' + top + '"]');
+    assert.ok(changed !== await snapshot(), 'Worktop did not change: ' + layout);
+    assert.equal(await page.getAttribute('[data-finish][aria-pressed=true]', 'data-finish'), finish);
+    await page.screenshot({ path: 'checks/' + layout + '.jpg', quality: 90 });
+    await page.click('[data-part=door]');
+    await page.click('[data-part=drawer]');
+    assert.ok(await page.evaluate(() => viewer.isOpen('door') && viewer.isOpen('drawer')));
+    await page.locator('#shift').press('End');
+    assert.equal(await page.inputValue('#shift'), layout === 'island' ? '1090' : '540');
+  }
+  assert.equal(layouts.size, 4);
+  await choose('linear');
+  assert.equal(await page.innerText('#finish-name'), 'Шалфей');
+  assert.equal(await page.innerText('#worktop-name'), 'Дуб');
+  assert.ok(await page.evaluate(() => viewer.isOpen('drawer')));
+  await page.click('#restore-scene');
+  assert.equal(await page.innerText('#worktop-name'), 'Белый кварц');
+  assert.equal(await page.inputValue('#shift'), '40');
+  assert.equal(await page.evaluate(() => state.kitchen.open.size), 0);
+  await choose('island');
+  assert.equal(await page.innerText('#worktop-name'), 'Терраццо');
+  await page.click('#restore-scene');
+  assert.equal(await page.inputValue('#shift'), '650');
+  assert.equal(await page.innerText('#finish-name'), 'Комбинированные');
+  for (const [width, height] of [[390, 844], [320, 568], [667, 375]]) {
+    await page.setViewportSize({ width, height });
+    assert.ok(await page.locator('#large').evaluate(el => el.scrollWidth <= el.clientWidth));
+    await page.click('[data-worktop=granite]');
+    await page.click('[data-finish=linen]');
+    await page.click('#restore-scene');
+  }
+  await page.setViewportSize({ width: 1280, height: 860 });
+  console.log('Kitchen layouts and finishes OK');
+}
+
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] });
   try {
@@ -192,6 +247,7 @@ async function checkFurniture(page, scene) {
     await page.waitForSelector('#large[open]');
     await checkFurniture(page, 'kitchen');
     await page.click('#restore-scene');
+    await checkKitchens(page, choose);
     const b = await page.locator('#model').boundingBox();
     await page.mouse.move(b.x + 160, b.y + 150);
     await page.mouse.down();
@@ -216,6 +272,12 @@ async function checkFurniture(page, scene) {
     await fallback.focus('#model');
     await fallback.keyboard.press('ArrowLeft');
     await fallback.waitForSelector('.hint:has-text("3D недоступно")', { timeout: 10000 });
+    for (const type of ['linear', 'lshape', 'ushape', 'island']) {
+      await fallback.click('[data-layout="' + type + '"]');
+      await fallback.locator('#poster').evaluate(img => img.decode());
+      const name = type === 'island' ? 'kitchen' : type;
+      assert.equal(await fallback.getAttribute('#poster', 'src'), 'assets/' + name + '.webp');
+    }
     await fallback.click('[data-scene="wardrobe"]');
     assert.equal(await fallback.isVisible('#poster'), true);
     for (const type of ['corner', 'sliding', 'walkin', 'straight']) {

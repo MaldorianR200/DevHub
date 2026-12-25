@@ -128,20 +128,36 @@
                 <svg><use href="#expand" /></svg>Настроить
               </button>
             </div>
-            <div id="layouts" role="group" aria-label="Тип шкафа" hidden>
-              <button data-layout="straight" aria-pressed="true">
+            <div id="layouts" role="group" aria-label="Планировка кухни">
+              <button data-layout="linear" aria-pressed="false">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 9h20v6H2zM8 9v6m8-6v6"/></svg>
+                Прямая
+              </button>
+              <button data-layout="lshape" aria-pressed="false">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h18v6H9v12H3zM3 9h6m6-6v6M3 15h6"/></svg>
+                Угловая
+              </button>
+              <button data-layout="ushape" aria-pressed="false">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 3h20v18h-5V8H7v13H2zM2 8h5m10 0h5M12 3v5"/></svg>
+                П-образная
+              </button>
+              <button data-layout="island" aria-pressed="true">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 3h20v5H7v13H2zM10 13h12v6H10z"/></svg>
+                С островом
+              </button>
+              <button data-layout="straight" aria-pressed="false" hidden>
                 <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 8h20v8H2zM9 8v8m6-8v8"/></svg>
                 Прямой
               </button>
-              <button data-layout="corner" aria-pressed="false">
+              <button data-layout="corner" aria-pressed="false" hidden>
                 <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h18v6H9v12H3zM3 9h6m6-6v6M3 15h6"/></svg>
                 Угловой
               </button>
-              <button data-layout="sliding" aria-pressed="false">
+              <button data-layout="sliding" aria-pressed="false" hidden>
                 <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h18v18H3zM12 3v18M6 12h3m-2-2 2 2-2 2m11-2h-3m2-2-2 2 2 2"/></svg>
                 Купе
               </button>
-              <button data-layout="walkin" aria-pressed="false">
+              <button data-layout="walkin" aria-pressed="false" hidden>
                 <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 3h20v18h-5V8H7v13H2zM2 8h5m10 0h5M12 3v5"/></svg>
                 Гардеробная
               </button>
@@ -287,13 +303,26 @@
           <label>Глубина <output for="depth"></output>
             <input type="range" id="depth" min="450" max="800" step="10" value="800" />
           </label>
+        </div>
+        <div class="materials">
           <h3>Фасады <span id="finish-name"></span></h3>
           <div class="finishes" role="group" aria-label="Материал фасадов">
+            <button data-finish="mixed" aria-label="Комбинированные" title="Комбинированные"></button>
             <button data-finish="graphite" aria-label="Графит" title="Графит"></button>
             <button data-finish="linen" aria-label="Молочный" title="Молочный"></button>
             <button data-finish="oak" aria-label="Дуб" title="Дуб"></button>
             <button data-finish="walnut" aria-label="Орех" title="Орех"></button>
             <button data-finish="sage" aria-label="Шалфей" title="Шалфей"></button>
+          </div>
+        </div>
+        <div id="worktop-options" class="materials">
+          <h3>Столешница <span id="worktop-name"></span></h3>
+          <div class="finishes" role="group" aria-label="Материал столешницы">
+            <button data-worktop="white" aria-label="Белый кварц" title="Белый кварц"></button>
+            <button data-worktop="marble" aria-label="Мрамор" title="Мрамор"></button>
+            <button data-worktop="granite" aria-label="Гранит" title="Гранит"></button>
+            <button data-worktop="terrazzo" aria-label="Терраццо" title="Терраццо"></button>
+            <button data-worktop="oak" aria-label="Дуб" title="Дуб"></button>
           </div>
         </div>
         <label><span id="object-label"></span><output for="shift"></output>

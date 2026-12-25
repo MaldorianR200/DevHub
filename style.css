@@ -451,12 +451,13 @@ canvas {
 #layouts button:hover {
   border-color: var(--blue);
 }
-@container (max-width: 500px) {
+@container (max-width: 530px) {
   #layouts {
     margin-top: 9px;
     gap: 4px;
   }
   #layouts button {
+    white-space: nowrap;
     flex-direction: column;
     flex: 1;
     gap: 3px;
@@ -778,7 +779,7 @@ dialog::backdrop {
   margin: 36px auto;
 }
 @media (min-width: 741px) {
-  #large #showroom:has(#layouts:not([hidden])) {
+  #large #showroom {
     width: min(91%, max(320px, 112dvh - 275px));
     margin-block: 18px;
   }
@@ -818,7 +819,7 @@ dialog::backdrop {
   justify-content: space-between;
   align-items: baseline;
 }
-#wardrobe-options {
+.materials {
   margin-bottom: 20px;
   padding-bottom: 20px;
   border-bottom: 1px solid var(--line);
@@ -826,7 +827,7 @@ dialog::backdrop {
 #wardrobe-options label {
   font-weight: 450;
 }
-#controls output, #finish-name {
+#controls output, .materials h3 span {
   font-size: 13px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
@@ -859,11 +860,26 @@ dialog::backdrop {
 }
 [data-finish=graphite] { background: #343840; }
 [data-finish=linen] { background: #f6f4ef; }
-[data-finish=oak], [data-finish=walnut] {
+[data-finish=oak], [data-finish=walnut], [data-worktop=oak] {
   background: repeating-linear-gradient(86deg, #52250922, transparent 3px, #ffdfb82b 5px), #bb8758;
 }
 [data-finish=walnut] { background-color: #97613f; }
 [data-finish=sage] { background: #687d6c; }
+[data-finish=mixed] { background: linear-gradient(135deg, #f6f4ef 34%, #b28056 34% 66%, #343840 66%); }
+[data-worktop=white] { background: #fffefd; }
+[data-worktop=marble] {
+  background: repeating-linear-gradient(124deg, #e8e6e2, #f5f4f2 6px, #bebbb5 8px, #e8e6e2 9px);
+}
+[data-worktop=granite], [data-worktop=terrazzo] {
+  background: radial-gradient(circle at 2px 4px, #fff8 0.9px, transparent 1px) 0 0 / 7px 8px,
+    radial-gradient(circle at 4px 3px, #281f1b66 1.2px, transparent 1.4px) 0 0 / 6px 5px, #38383c;
+}
+[data-worktop=terrazzo] { background-color: #c6b5a1; background-size: 9px 7px, 11px 9px; }
+.finishes:has([data-finish=mixed]:not([hidden])) button {
+  width: min(34px, 12.5%);
+  height: auto;
+  aspect-ratio: 1;
+}
 .part-actions {
   display: grid;
   gap: 8px;
@@ -1041,7 +1057,8 @@ dialog::backdrop {
     gap: 32px;
   }
   .hero {
-    padding: 40px 0 30px;
+    padding: 26px 0 30px;
+    gap: 20px;
   }
   .role {
     font-size: 15px;
@@ -1052,7 +1069,7 @@ dialog::backdrop {
   }
   h1 {
     font-size: clamp(47px, 13.15vw, 80px);
-    margin: 18px 0;
+    margin: 14px 0;
     line-height: 1.02;
   }
   .intro p {
@@ -1061,7 +1078,7 @@ dialog::backdrop {
     line-height: 1.5;
   }
   .intro .buttons {
-    margin-top: 24px;
+    margin-top: 20px;
     gap: 10px;
   }
   .btn {
@@ -1177,7 +1194,7 @@ dialog::backdrop {
     border-left: 0;
     padding: 16px 21px 12px;
   }
-  #wardrobe-options {
+  .materials {
     margin-bottom: 12px;
     padding-bottom: 12px;
   }

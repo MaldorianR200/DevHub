@@ -32,14 +32,17 @@ function viewer(canvas) {
   }
   function draw() {
     const height = kind === 'kitchen' ? 1.31 : 1.29;
-    const scale = kind === 'kitchen' ? 1 : ['corner', 'walkin'].includes(settings.layout) ? 1.02 : 1.16;
+    const linear = settings.layout === 'linear';
+    const centerZ = linear ? -0.86 : 0;
+    const scale = linear ? 1.14 : kind === 'kitchen' ? 1
+      : ['corner', 'walkin'].includes(settings.layout) ? 1.02 : 1.16;
     camera.zoom = scale / (1 + Math.max(0, pitch - 0.415) * 0.42);
     camera.position.set(
       10 * Math.sin(yaw) * Math.cos(pitch),
       height + 10 * Math.sin(pitch),
-      10 * Math.cos(yaw) * Math.cos(pitch),
+      centerZ + 10 * Math.cos(yaw) * Math.cos(pitch),
     );
-    camera.lookAt(0, height, 0);
+    camera.lookAt(0, height, centerZ);
     camera.updateProjectionMatrix();
     renderer.render(scene, camera);
   }
@@ -50,6 +53,9 @@ function viewer(canvas) {
   function reset() {
     yaw = kind === 'kitchen' ? 0.635 : 0.465;
     pitch = kind === 'kitchen' ? 0.415 : 0.295;
+    if (settings.layout === 'linear') { yaw = 0.31; pitch = 0.315; }
+    if (settings.layout === 'lshape') { yaw = 0.68; pitch = 0.49; }
+    if (settings.layout === 'ushape') { yaw = 0.27; pitch = 0.56; }
     if (settings.layout === 'corner') { yaw = 0.64; pitch = 0.42; }
     if (settings.layout === 'walkin') { yaw = 0.15; pitch = 0.52; }
   }
@@ -66,10 +72,11 @@ function viewer(canvas) {
     for (const part of parts()) applyPose(part, Number(settings.open.has(part.name)));
     draw();
   }
-  function select(next, options = { width: 3650, height: 2700, depth: 800, finish: 'graphite',
-    shift: next === 'kitchen' ? 650 : 800, open: new Set() }) {
+  function select(next, options) {
     kind = next;
-    settings = options;
+    settings = options ?? (kind === 'kitchen'
+      ? { layout: 'island', finish: 'mixed', worktop: 'white', shift: 650, open: new Set() }
+      : { width: 3650, height: 2700, depth: 800, finish: 'graphite', shift: 800, open: new Set() });
     reset();
     rebuild();
   }

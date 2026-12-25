@@ -8,7 +8,7 @@ const fs = require('node:fs');
     await page.setContent('<canvas></canvas>');
     await page.addScriptTag({ path: 'assets/viewer.js' });
     const num = Number(process.argv[2]) || 1;
-    const scenes = ['kitchen', 'wardrobe', 'corner', 'sliding', 'walkin'];
+    const scenes = ['kitchen', 'linear', 'lshape', 'ushape', 'wardrobe', 'corner', 'sliding', 'walkin'];
     for (const id of scenes.filter(name => !process.argv[3] || process.argv.slice(3).includes(name))) {
       const data = await page.evaluate(
         async ({ id, num }) => {
@@ -16,7 +16,9 @@ const fs = require('node:fs');
           const viewer = window.createViewer(canvas);
           viewer.size(num === 1 ? 800 : 1500);
           if (id === 'kitchen' || id === 'wardrobe') viewer.select(id);
-          else viewer.select('wardrobe', {
+          else if (['linear', 'lshape', 'ushape'].includes(id)) {
+            viewer.select('kitchen', { layout: id, shift: 40, open: new Set() });
+          } else viewer.select('wardrobe', {
             layout: id, width: 3650, height: 2700, depth: 800, finish: 'graphite', shift: 800, open: new Set(),
           });
           if (num === 1) return canvas.toDataURL();

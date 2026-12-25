@@ -184,48 +184,65 @@ const model = $('#model'),
   canvas = $('canvas'),
   poster = $('#poster'),
   reset = $('#reset');
-const defaults = {
-  kitchen: { shift: 650 },
-  wardrobe: { width: 3650, height: 2700, depth: 800, finish: 'graphite', shift: 800 },
-};
-const state = {};
 const layouts = {
-  straight: ['Прямой шкаф', 'wardrobe'],
-  corner: ['Угловой шкаф', 'corner'],
-  sliding: ['Шкаф-купе', 'sliding'],
-  walkin: ['Гардеробная', 'walkin'],
+  kitchen: {
+    linear: ['Прямая кухня', 'linear'],
+    lshape: ['Угловая кухня', 'lshape'],
+    ushape: ['П-образная кухня', 'ushape'],
+    island: ['Кухня с островом', 'kitchen'],
+  },
+  wardrobe: {
+    straight: ['Прямой шкаф', 'wardrobe'],
+    corner: ['Угловой шкаф', 'corner'],
+    sliding: ['Шкаф-купе', 'sliding'],
+    walkin: ['Гардеробная', 'walkin'],
+  },
 };
-const wardrobeSettings = {};
-let layout = 'straight';
+const selectedLayout = { kitchen: 'island', wardrobe: 'straight' };
+const saved = { kitchen: {}, wardrobe: {} };
+const state = {};
+function defaults() {
+  if (kind === 'wardrobe') return { width: 3650, height: 2700, depth: 800, finish: 'graphite', shift: 800 };
+  return { finish: 'mixed', worktop: 'white', shift: selectedLayout.kitchen === 'island' ? 650 : 40 };
+}
 const shift = $('#shift');
 const dimensions = $$('#wardrobe-options input');
 let kind, viewer, loading, unavailable = false, active = false, drag, frame;
 function freshSettings() {
-  return { ...defaults[kind], layout: kind === 'wardrobe' ? layout : null, open: new Set() };
+  return { ...defaults(), layout: selectedLayout[kind], open: new Set() };
 }
 function syncControls() {
   const kitchen = kind === 'kitchen';
   const options = state[kind];
-  $('#scene-title').textContent = kitchen ? 'Кухня' : layouts[layout][0];
-  $('#layouts').hidden = kitchen;
-  for (const b of $$('[data-layout]')) b.setAttribute('aria-pressed', String(b.dataset.layout === layout));
+  $('#scene-title').textContent = layouts[kind][options.layout][0];
+  $('#layouts').setAttribute('aria-label', kitchen ? 'Планировка кухни' : 'Тип шкафа');
+  for (const b of $$('[data-layout]')) {
+    b.hidden = !layouts[kind][b.dataset.layout];
+    b.setAttribute('aria-pressed', String(b.dataset.layout === options.layout));
+  }
   $('#wardrobe-options').hidden = kitchen;
+  $('#worktop-options').hidden = !kitchen;
+  $('[data-finish="mixed"]').hidden = !kitchen;
   $('#object-label').textContent = kitchen ? 'Сдвинуть чашу' : 'Сдвинуть пуф';
-  shift.min = kitchen ? -420 : -1550;
-  shift.max = kitchen ? 1090 : 820;
+  // On a wall worktop the bowl stays between the hob and the sink.
+  const onIsland = options.layout === 'island';
+  shift.min = kitchen ? (onIsland ? -420 : -440) : -1550;
+  shift.max = kitchen ? (onIsland ? 1090 : 540) : 820;
   for (const input of [shift, ...dimensions]) {
     if (input !== shift && kitchen) continue;
     input.value = options[input.id];
-    const mm = input === shift ? options.shift - defaults[kind].shift : options[input.id];
+    const mm = input === shift ? options.shift - defaults().shift : options[input.id];
     const label = input !== shift ? mm + ' мм' : mm === 0 ? 'На месте'
       : Math.abs(mm) + ' мм ' + (mm < 0 ? 'влево' : 'вправо');
     $('output[for="' + input.id + '"]').value = label;
     input.setAttribute('aria-valuetext', label);
   }
-  for (const b of $$('[data-finish]')) {
-    const selected = b.dataset.finish === options.finish;
-    b.setAttribute('aria-pressed', String(selected));
-    if (selected) $('#finish-name').textContent = b.title;
+  for (const key of ['finish', 'worktop']) {
+    for (const b of $$('[data-' + key + ']')) {
+      const selected = b.dataset[key] === options[key];
+      b.setAttribute('aria-pressed', String(selected));
+      if (selected) $('#' + key + '-name').textContent = b.title;
+    }
   }
   for (const button of $$('[data-part]')) {
     const type = button.dataset.part;
@@ -242,15 +259,15 @@ function syncControls() {
 }
 function selectScene(id) {
   kind = id;
-  state[kind] ??= freshSettings();
+  state[kind] = saved[kind][selectedLayout[kind]] ??= freshSettings();
   cancelAnimationFrame(frame);
   drag = null;
   active = false;
   canvas.hidden = reset.hidden = true;
   poster.hidden = false;
-  const p = projects.find(p => p.id === kind);
-  poster.src = kind === 'kitchen' ? imagePath(p) : 'assets/' + layouts[layout][1] + '.webp';
-  poster.alt = kind === 'kitchen' ? p.alt : layouts[layout][0];
+  const [title, file] = layouts[kind][state[kind].layout];
+  poster.src = 'assets/' + file + '.webp';
+  poster.alt = title;
   for (const b of $$('[data-scene]')) b.setAttribute('aria-pressed', String(b.dataset.scene === kind));
   syncControls();
   model.style.cursor = unavailable ? 'default' : '';
@@ -262,7 +279,7 @@ function selectScene(id) {
   if (!unavailable) $('.hint span').textContent = hint;
   model.setAttribute('aria-label', $('#scene-title').textContent + (unavailable ? '' :
     '. Стрелки поворачивают сцену. ' + hint));
-  const changed = state[kind].open.size || Object.keys(defaults[kind]).some(k => state[kind][k] !== defaults[kind][k]);
+  const changed = state[kind].open.size || Object.entries(defaults()).some(([k, v]) => state[kind][k] !== v);
   if (!unavailable && (large.open || changed)) interact();
 }
 function fallback() {
@@ -316,11 +333,13 @@ function togglePart(name) {
   syncControls();
 }
 for (const b of $$('[data-part]')) b.onclick = () => interact(() => togglePart(b.dataset.part));
-for (const b of $$('[data-finish]')) b.onclick = () => {
-  state[kind].finish = b.dataset.finish;
-  syncControls();
-  renderSoon(() => viewer.rebuild());
-};
+for (const key of ['finish', 'worktop']) {
+  for (const b of $$('[data-' + key + ']')) b.onclick = () => {
+    state[kind][key] = b.dataset[key];
+    syncControls();
+    renderSoon(() => viewer.rebuild());
+  };
+}
 for (const input of dimensions) input.oninput = () => {
   state[kind][input.id] = input.valueAsNumber;
   syncControls();
@@ -334,7 +353,7 @@ function moveObject(x) {
 }
 shift.oninput = () => interact(() => moveObject(shift.valueAsNumber));
 $('#restore-scene').onclick = () => {
-  state[kind] = freshSettings();
+  saved[kind][selectedLayout[kind]] = freshSettings();
   selectScene(kind);
 };
 function rotate(x, y) {
@@ -409,11 +428,9 @@ new ResizeObserver(() => {
 }).observe(model);
 for (const b of $$('[data-scene]')) b.onclick = () => selectScene(b.dataset.scene);
 for (const b of $$('[data-layout]')) b.onclick = () => {
-  if (layout === b.dataset.layout) return;
-  wardrobeSettings[layout] = state.wardrobe;
-  layout = b.dataset.layout;
-  state.wardrobe = wardrobeSettings[layout];
-  selectScene('wardrobe');
+  if (selectedLayout[kind] === b.dataset.layout) return;
+  selectedLayout[kind] = b.dataset.layout;
+  selectScene(kind);
 };
 reset.onclick = () => {
   resetView();
