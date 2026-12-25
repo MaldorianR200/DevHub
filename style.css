@@ -421,6 +421,57 @@ canvas {
   text-align: center;
   text-wrap: balance;
 }
+#showroom {
+  container-type: inline-size;
+}
+#layouts {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin: 14px auto 0;
+  max-width: 540px;
+}
+#layouts button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 9px 12px;
+  font-size: 13px;
+  font-weight: 530;
+  background: var(--panel);
+}
+#layouts button[aria-pressed=true] {
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
+}
+#layouts button:hover {
+  border-color: var(--blue);
+}
+@container (max-width: 500px) {
+  #layouts {
+    margin-top: 9px;
+    gap: 4px;
+  }
+  #layouts button {
+    flex-direction: column;
+    flex: 1;
+    gap: 3px;
+    padding: 7px 3px;
+    font-size: clamp(11px, 3.5cqw, 13px);
+  }
+}
+@container (max-width: 270px) {
+  #layouts {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  #layouts button { flex-direction: row; }
+  #layouts svg { display: none; }
+}
 .hint {
   color: var(--muted);
   font-size: 13px;
@@ -725,6 +776,12 @@ dialog::backdrop {
   grid-area: 1 / 1;
   width: min(91%, 87dvh);
   margin: 36px auto;
+}
+@media (min-width: 741px) {
+  #large #showroom:has(#layouts:not([hidden])) {
+    width: min(91%, max(320px, 112dvh - 275px));
+    margin-block: 18px;
+  }
 }
 #large #enlarge, #large.static #controls {
   display: none;
@@ -1143,7 +1200,7 @@ dialog::backdrop {
     grid-template-rows: minmax(0, 1fr);
     max-height: 94dvh;
   }
-  #large #showroom { width: min(90%, 80dvh); }
+  #large #showroom { width: min(90%, 68dvh); }
   #large #controls {
     grid-area: 1 / 2;
     padding-top: 44px;

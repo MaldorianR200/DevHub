@@ -17,10 +17,11 @@ const projects = [
   },
   {
     id: 'wardrobe',
-    name: 'САНДИ',
+    name: '3D-конфигураторы',
+    calculator: 'https://sandi.test.sitenn.pro/admin/calculator',
     type: '3d',
     alt: 'Демонстрационная модель шкафа с открытыми секциями',
-    intro: 'Конструктор шкафов для мебельной фабрики. Покупатель выбирает наполнение и сразу видит цену.',
+    intro: 'Проектирование шкафов в браузере с подбором материалов и расчётом стоимости.',
     body: [
       'В редакторе можно разделить шкаф на секции, добавить полки, штанги и ящики. Сцену можно повернуть и рассмотреть шкаф в комнате.',
       'Материалы, фурнитуру и цены конструктор берёт из справочников. По готовому проекту можно получить спецификацию деталей и договор с чертежом в PDF.',
@@ -101,7 +102,8 @@ function openProject(p) {
       : '';
   const actions =
     p.type === '3d'
-      ? '<button class="btn primary" id="demo">Рассмотреть в 3D ' + icon('expand') + '</button>'
+      ? '<button class="btn primary" id="demo">Рассмотреть в 3D ' + icon('expand') + '</button>' +
+        (p.calculator ? link(p.calculator, 'Открыть демо', 'outline') : '')
       : (p.demo ? link('https://maldorianr200.github.io/' + p.repo + '/', 'Открыть демо', 'primary') : '') +
         (p.repo ? link(repo + p.repo, 'GitHub', 'outline') : '');
   $('#content').innerHTML =
@@ -187,16 +189,26 @@ const defaults = {
   wardrobe: { width: 3650, height: 2700, depth: 800, finish: 'graphite', shift: 800 },
 };
 const state = {};
+const layouts = {
+  straight: ['Прямой шкаф', 'wardrobe'],
+  corner: ['Угловой шкаф', 'corner'],
+  sliding: ['Шкаф-купе', 'sliding'],
+  walkin: ['Гардеробная', 'walkin'],
+};
+const wardrobeSettings = {};
+let layout = 'straight';
 const shift = $('#shift');
 const dimensions = $$('#wardrobe-options input');
 let kind, viewer, loading, unavailable = false, active = false, drag, frame;
 function freshSettings() {
-  return { ...defaults[kind], open: new Set() };
+  return { ...defaults[kind], layout: kind === 'wardrobe' ? layout : null, open: new Set() };
 }
 function syncControls() {
   const kitchen = kind === 'kitchen';
   const options = state[kind];
-  $('#scene-title').textContent = kitchen ? 'Кухня' : 'Шкаф';
+  $('#scene-title').textContent = kitchen ? 'Кухня' : layouts[layout][0];
+  $('#layouts').hidden = kitchen;
+  for (const b of $$('[data-layout]')) b.setAttribute('aria-pressed', String(b.dataset.layout === layout));
   $('#wardrobe-options').hidden = kitchen;
   $('#object-label').textContent = kitchen ? 'Сдвинуть чашу' : 'Сдвинуть пуф';
   shift.min = kitchen ? -420 : -1550;
@@ -217,7 +229,12 @@ function syncControls() {
   }
   for (const button of $$('[data-part]')) {
     const type = button.dataset.part;
+    button.hidden = type === 'door' && options.layout === 'walkin';
     const open = active && viewer.isOpen(type);
+    if (type === 'door' && options.layout === 'sliding') {
+      button.textContent = open ? 'Сдвинуть двери' : 'Раздвинуть двери';
+      continue;
+    }
     button.textContent = type === 'door'
       ? (open ? 'Закрыть дверцы' : 'Открыть дверцы')
       : (open ? 'Задвинуть ящики' : 'Выдвинуть ящики');
@@ -232,13 +249,19 @@ function selectScene(id) {
   canvas.hidden = reset.hidden = true;
   poster.hidden = false;
   const p = projects.find(p => p.id === kind);
-  poster.src = imagePath(p);
-  poster.alt = p.alt;
+  poster.src = kind === 'kitchen' ? imagePath(p) : 'assets/' + layouts[layout][1] + '.webp';
+  poster.alt = kind === 'kitchen' ? p.alt : layouts[layout][0];
   for (const b of $$('[data-scene]')) b.setAttribute('aria-pressed', String(b.dataset.scene === kind));
   syncControls();
   model.style.cursor = unavailable ? 'default' : '';
+  const hint = state[kind].layout === 'walkin'
+    ? 'Нажмите на ящик. Потяните фон для поворота.'
+    : state[kind].layout === 'sliding'
+      ? 'Нажмите на центральные двери, чтобы раздвинуть их.'
+      : 'Нажмите на дверцу или ящик. Потяните фон для поворота.';
+  if (!unavailable) $('.hint span').textContent = hint;
   model.setAttribute('aria-label', $('#scene-title').textContent + (unavailable ? '' :
-    '. Стрелки поворачивают сцену. Нажмите на дверцу или ящик, чтобы открыть или закрыть.'));
+    '. Стрелки поворачивают сцену. ' + hint));
   const changed = state[kind].open.size || Object.keys(defaults[kind]).some(k => state[kind][k] !== defaults[kind][k]);
   if (!unavailable && (large.open || changed)) interact();
 }
@@ -265,10 +288,10 @@ function load() {
 const width = () => Math.min(model.clientWidth * Math.min(2, devicePixelRatio), 1500);
 async function interact(action) {
   if (unavailable) return;
-  const scene = kind;
+  const options = state[kind];
   try {
     await load();
-    if (unavailable || scene !== kind) return;
+    if (unavailable || options !== state[kind]) return;
     if (!active) {
       viewer ??= window.createViewer(canvas);
       viewer.size(width());
@@ -385,6 +408,13 @@ new ResizeObserver(() => {
   }
 }).observe(model);
 for (const b of $$('[data-scene]')) b.onclick = () => selectScene(b.dataset.scene);
+for (const b of $$('[data-layout]')) b.onclick = () => {
+  if (layout === b.dataset.layout) return;
+  wardrobeSettings[layout] = state.wardrobe;
+  layout = b.dataset.layout;
+  state.wardrobe = wardrobeSettings[layout];
+  selectScene('wardrobe');
+};
 reset.onclick = () => {
   resetView();
   model.focus({ preventScroll: true });

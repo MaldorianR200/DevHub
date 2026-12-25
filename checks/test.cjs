@@ -117,7 +117,12 @@ async function checkFurniture(page, scene) {
       await card.click();
       await page.waitForSelector('#case[open]');
       assert.equal(await page.locator('#case a[href*="lesson-kit"]').count(), 0);
-      console.log(await page.innerText('#case-title'));
+      const title = await page.innerText('#case-title');
+      if (await card.evaluate(el => el.querySelector('.wardrobe') !== null)) {
+        assert.equal(title, '3D-конфигураторы');
+        assert.equal(await page.locator('#case a').getAttribute('href'), 'https://sandi.test.sitenn.pro/admin/calculator');
+      }
+      console.log(title);
       await page.keyboard.press('Escape');
     }
     await page.setViewportSize({ width: 1280, height: 860 });
@@ -134,6 +139,7 @@ async function checkFurniture(page, scene) {
     });
     await page.screenshot({ path: 'checks/full.jpg', fullPage: true, quality: 88 });
     await page.click('[data-scene="wardrobe"]');
+    assert.equal(await page.locator('#layouts button:visible').count(), 4);
     await page.focus('#model');
     await page.keyboard.press('ArrowRight');
     await page.waitForSelector('canvas:visible');
@@ -145,6 +151,41 @@ async function checkFurniture(page, scene) {
     assert.equal(await page.isVisible('canvas'), true);
     await checkFurniture(page, 'wardrobe');
     await page.click('#restore-scene');
+    const choose = async type => {
+      await page.click('[data-layout="' + type + '"]');
+      await page.waitForSelector('canvas:visible');
+      assert.equal(await page.getAttribute('[data-layout][aria-pressed=true]', 'data-layout'), type);
+    };
+    const doors = '[data-part="door"]', drawers = '[data-part="drawer"]';
+    const renders = new Set();
+    for (const type of ['straight', 'corner', 'sliding', 'walkin']) {
+      await choose(type);
+      await page.evaluate(() => document.activeElement.blur());
+      renders.add(await page.evaluate(() => document.querySelector('canvas').toDataURL('image/jpeg', 0.35)));
+      await page.screenshot({ path: 'checks/' + type + '.jpg', quality: 90 });
+      assert.equal(await page.isVisible(doors), type !== 'walkin');
+      if (type === 'corner') await page.click('[data-finish="walnut"]');
+      if (type === 'sliding') {
+        await page.click(drawers);
+        assert.equal(await page.evaluate(() => state.wardrobe.open.size), 4);
+        await page.click(doors);
+        assert.equal(await page.evaluate(() => viewer.isOpen('door')), true);
+        await page.click(doors);
+        assert.equal(await page.evaluate(() => state.wardrobe.open.size), 0);
+      }
+      await page.locator('#width').press('Home');
+      await page.click(drawers);
+      assert.ok(await page.evaluate(() => viewer.isOpen('drawer')));
+    }
+    assert.equal(renders.size, 4);
+    await choose('corner');
+    assert.equal(await page.innerText('#finish-name'), 'Орех');
+    assert.equal(await page.inputValue('#width'), '2400');
+    await page.click('#restore-scene');
+    assert.equal(await page.inputValue('#width'), '3650');
+    await choose('walkin');
+    assert.equal(await page.inputValue('#width'), '2400');
+    console.log('Wardrobe layouts OK');
     await page.click('#large .close');
     await page.locator('.card').first().click();
     await page.click('#demo');
@@ -177,6 +218,11 @@ async function checkFurniture(page, scene) {
     await fallback.waitForSelector('.hint:has-text("3D недоступно")', { timeout: 10000 });
     await fallback.click('[data-scene="wardrobe"]');
     assert.equal(await fallback.isVisible('#poster'), true);
+    for (const type of ['corner', 'sliding', 'walkin', 'straight']) {
+      await fallback.click('[data-layout="' + type + '"]');
+      await fallback.locator('#poster').evaluate(img => img.decode());
+      assert.ok(await fallback.isVisible('#poster'));
+    }
     await fallback.click('#enlarge');
     assert.equal(await fallback.isVisible('#controls'), false);
     console.log('Fallback OK');

@@ -121,11 +121,29 @@
                   <svg><use href="#kitchen-icon" /></svg>Кухня
                 </button>
                 <button data-scene="wardrobe" aria-pressed="false">
-                  <svg><use href="#cupboard" /></svg>Шкаф
+                  <svg><use href="#cupboard" /></svg>Шкафы
                 </button>
               </div>
               <button class="btn outline" id="enlarge" aria-haspopup="dialog">
                 <svg><use href="#expand" /></svg>Настроить
+              </button>
+            </div>
+            <div id="layouts" role="group" aria-label="Тип шкафа" hidden>
+              <button data-layout="straight" aria-pressed="true">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 8h20v8H2zM9 8v8m6-8v8"/></svg>
+                Прямой
+              </button>
+              <button data-layout="corner" aria-pressed="false">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h18v6H9v12H3zM3 9h6m6-6v6M3 15h6"/></svg>
+                Угловой
+              </button>
+              <button data-layout="sliding" aria-pressed="false">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h18v18H3zM12 3v18M6 12h3m-2-2 2 2-2 2m11-2h-3m2-2-2 2 2 2"/></svg>
+                Купе
+              </button>
+              <button data-layout="walkin" aria-pressed="false">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 3h20v18h-5V8H7v13H2zM2 8h5m10 0h5M12 3v5"/></svg>
+                Гардеробная
               </button>
             </div>
             <div class="hint" aria-live="polite">

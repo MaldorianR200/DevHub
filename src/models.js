@@ -132,6 +132,7 @@ export function makeRoom(kind, settings, materials) {
     flush(group);
     batches = fixed;
     room.add(group);
+    return group;
   }
   function drawer(mat, x, y, front, w, h, depth, handle = false) {
     part('drawer', [x, y, front], depth * 0.82, () => {
@@ -304,10 +305,17 @@ export function makeRoom(kind, settings, materials) {
     }
     plant(1.979, 0, 0.287, 1.485, 0xe7dfd0);
   } else {
-    floor(4.56, 2.58);
-    box(chalk, 0, 1.43, -1.104, 4.56, 2.86, 0.112);
+    const walkIn = settings.layout === 'walkin';
+    const wings = walkIn || settings.layout === 'corner';
+    const sliding = settings.layout === 'sliding';
+    const back = wings ? -1.66 : -1.04;
+    floor(4.56, wings ? 3.86 : 2.58);
+    box(chalk, 0, 1.43, back - 0.064, 4.56, 2.86, 0.112);
     const w = settings.width / 1000, h = settings.height / 1000, d = settings.depth / 1000;
-    const cx = -0.34, bay = w / 4, back = -1.04, front = back + d - 0.016;
+    const cx = wings ? 0 : -0.34, front = back + d - 0.016;
+    // Leave enough clearance for the returns, even on a narrow, deep wardrobe.
+    const outer = wings ? Math.max(d + 0.04, w / 4) : w / 4;
+    const bay = w / 2 - outer;
     const inside = d - 0.08, mid = back + d / 2;
     const finishes = { graphite: dark, linen: chalk, oak, walnut, sage: 0x687d6c };
     const facade = finishes[settings.finish];
@@ -315,22 +323,108 @@ export function makeRoom(kind, settings, materials) {
 
     // Keep the back against the wall and preserve board thickness as the bays change.
     box(walnut, cx, h / 2, back + 0.012, w, h, 0.024);
-    for (let i = -2; i <= 2; i++)
-      box(panel, cx + i * (bay - 0.009), h / 2, mid, 0.036, h, d - 0.068);
+    for (const offset of [-w / 2 + 0.018, -bay, 0, bay, w / 2 - 0.018])
+      box(panel, cx + offset, h / 2, mid, 0.036, h, d - 0.068);
     const top = h * 0.805;
     for (const y of [0.068, top, h - 0.02])
       box(panel, cx, y, mid, w, 0.04, d - 0.068);
+    if (sliding) {
+      // Centre leaves travel on the front track, overlapping the fixed end panels.
+      for (const y of [0.06, h - 0.022]) box(black, cx, y, front + 0.075, w, 0.044, 0.118);
+      for (const side of [-1, 1]) {
+        const x = cx + side * bay / 2;
+        const z = front + 0.108;
+        const leaf = part('door', [x, h / 2, z], side * bay, () => {
+          box(facade, x, h / 2 + 0.02, z, bay - 0.004, h - 0.126, 0.028);
+          for (const edge of [-1, 1])
+            box(black, x + edge * (bay / 2 - 0.014), h / 2 + 0.02, z, 0.024, h - 0.126, 0.046);
+          for (const y of [0.23, 0.78])
+            box(birch, x, h * y, z + 0.015, bay - 0.052, 0.02, 0.008);
+        });
+        leaf.userData.slide = true;
+        leaf.userData.coversDrawers = side === -1;
+      }
+    }
     for (const side of [-1, 1]) {
-      const hinge = cx + side * (w / 2 - 0.004);
-      const x = cx + side * 1.5 * bay;
-      part('door', [hinge, h / 2, front + 0.016], side * 1.49, () => {
-        box(facade, x, (h + 0.04) / 2, front, bay - 0.008, h - 0.132, 0.032);
-        box(birch, x - side * (bay / 2 - 0.074), h * 0.48, front + 0.039, 0.024, h * 0.43, 0.047);
-      });
+      const x = cx + side * (bay + outer / 2);
+      const wing = walkIn || (wings && side === -1);
+      if (sliding) {
+        box(birch, x, h / 2 + 0.02, front + 0.053, outer, h - 0.126, 0.032);
+        for (const edge of [-1, 1])
+          box(black, x + edge * (outer / 2 - 0.012), h / 2 + 0.02, front + 0.053, 0.024, h - 0.126, 0.044);
+      } else if (!wing) {
+        const hinge = cx + side * (w / 2 - 0.004);
+        part('door', [hinge, h / 2, front + 0.016], side * 1.49, () => {
+          box(facade, x, (h + 0.04) / 2, front, outer - 0.008, h - 0.132, 0.032);
+          box(birch, x - side * (outer / 2 - 0.074), h * 0.48, front + 0.039, 0.024, h * 0.43, 0.047);
+        });
+      }
       for (let i = 1; i <= 4; i++) {
         const y = 0.09 + (top - 0.09) * i / 5;
-        box(panel, x, y, mid, bay - 0.032, 0.024, inside);
-        if (i % 2) box(0xccc0ae, x, y + 0.119, mid, bay * 0.66, 0.21, inside * 0.83, 0.015);
+        box(panel, x, y, mid, outer - 0.032, 0.024, inside);
+        if (i % 2) box(0xccc0ae, x, y + 0.119, mid, outer * 0.66, 0.21, inside * 0.83, 0.015);
+      }
+      if (!wing) continue;
+
+      // Side runs meet the back unit at the front edge. The aisle stays clear of the drawers.
+      const edge = side * w / 2, center = edge - side * d / 2;
+      const from = back + d, end = 1.05, span = (end - from) / 3;
+      const face = edge - side * (d - 0.016);
+      box(walnut, edge - side * 0.012, h / 2, (from + end) / 2, 0.024, h, end - from);
+      for (let i = 0; i <= (walkIn ? 2 : 3); i++)
+        box(panel, center, h / 2, from + span * i, d - 0.068, h, 0.032);
+      if (walkIn) {
+        // Turn the end shelves toward the entrance so they remain accessible from the aisle.
+        for (const sign of [-1, 1])
+          box(panel, center + sign * (d / 2 - 0.047), h / 2, end - span / 2, 0.026, h, span);
+      }
+      for (const y of [0.068, top, h - 0.02])
+        box(panel, center, y, (from + end) / 2, d - 0.068, 0.04, end - from);
+      for (let i = 0; i < 3; i++) {
+        const z = from + span * (i + 0.5);
+        if (walkIn && i === 2) {
+          const levels = [0.068, ...[1, 2, 3, 4].map(n => 0.068 + (top - 0.068) * n / 5), top];
+          for (const [j, y] of levels.entries()) {
+            if (j && j < 5) box(panel, center, y, z, inside, 0.028, span - 0.022);
+            if (j === 5 || (j + side + 2) % 3 === 0) {
+              box(facade, center, y + 0.125, z, inside * 0.8, 0.21, span * 0.84, 0.014);
+              box(birch, center, y + 0.14, z + span * 0.42, 0.126, 0.027, 0.016);
+            } else {
+              for (let k = 0; k < 3; k++)
+                box([0x879394, milk, 0xd6c7b4][(j + k) % 3], center,
+                  y + 0.06 + k * 0.078, z, inside * 0.74, 0.078, span * 0.75, 0.033);
+            }
+          }
+          continue;
+        }
+        box(0xcdbaa0, center, top + 0.145, z, inside * 0.74, 0.25, span * 0.75, 0.014);
+        box(black, center - side * inside * 0.37, top + 0.15, z, 0.01, 0.03, 0.12);
+        box(strip, face + side * 0.057, top - 0.027, z, 0.018, 0.012, span - 0.04);
+        if (i === 1) {
+          cyl(steel, center, top - 0.12, z, 0.017, span, 0.017, Math.PI / 2);
+          for (let j = -2; j <= 2; j++) {
+            const p = z + j * span * 0.16;
+            const y = top - 0.28;
+            tube(black, [[center, top - 0.106, p], [center, y, p], [center - side * 0.13, y - 0.05, p]], 0.009);
+            const color = [milk, 0x92765e, 0x38465a, 0x9dacb6, chalk][j + 2];
+            box(color, center, y - h * 0.19, p, inside * 0.76, h * 0.38, span * 0.15, 0.035);
+          }
+        } else {
+          const gap = (top - 0.068) / 5;
+          for (let j = 0; j < 5; j++) {
+            const y = 0.068 + gap * j;
+            if (j) box(panel, center, y, z, inside, 0.028, span - 0.03);
+            for (let k = 0; k < 2 + (j % 2); k++)
+              box([0xd6c7b4, 0x637585, milk][k], center, y + 0.06 + k * 0.078, z,
+                inside * 0.72, 0.078, span * 0.67, 0.03);
+          }
+        }
+        if (!walkIn && i === 2) {
+          part('door', [face + 0.016, h / 2, end], -1.48, () => {
+            box(facade, face, h / 2 + 0.02, z, 0.032, h - 0.132, span - 0.008);
+            box(birch, face + 0.039, h * 0.48, z - span / 2 + 0.07, 0.047, h * 0.43, 0.024);
+          });
+        }
       }
     }
     const left = cx - bay / 2, right = cx + bay / 2;
@@ -370,11 +464,16 @@ export function makeRoom(kind, settings, materials) {
       box(c, x, rail - 0.15 - length / 3, mid + inside * 0.36,
         (bay - 0.11) / 8, length * 0.67, 0.1, 0.03, 0, -0.06);
     }
-    plant(1.93, 0, -0.389, 1.45, 0xe7dfd0);
-    part('move', [0.8, 0, 0.91], 0, () => {
-      cyl(oak, 0.8, 0.078, 0.91, 0.34, 0.15);
-      cyl(0xd3b9a0, 0.8, 0.259, 0.91, 0.35, 0.267);
-      oval(0xe6d3bd, 0.8, 0.378, 0.91, 0.353, 0.068, 0.353);
+    if (!wings) plant(1.93, 0, -0.389, 1.45, 0xe7dfd0);
+    if (walkIn) {
+      box(strip, cx, top - 0.029, front - 0.06, 2 * bay, 0.012, 0.02);
+      box(0xddd3c6, 0, 0.008, 0.37, 2 * bay - 0.08, 0.012, 1.68);
+    }
+    const seat = wings ? 1.54 : 0.91;
+    part('move', [0.8, 0, seat], 0, () => {
+      cyl(oak, 0.8, 0.078, seat, 0.34, 0.15);
+      cyl(0xd3b9a0, 0.8, 0.259, seat, 0.35, 0.267);
+      oval(0xe6d3bd, 0.8, 0.378, seat, 0.353, 0.068, 0.353);
     });
   }
   flush(room);

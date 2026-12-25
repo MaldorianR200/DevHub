@@ -24,14 +24,15 @@ function viewer(canvas) {
   const parts = () => model.children.filter(child => child.isGroup);
   function applyPose(part, fraction) {
     const { type, origin, travel } = part.userData;
-    if (type === 'door') part.rotation.y = travel * fraction;
+    if (part.userData.slide) part.position.x = origin[0] + travel * fraction;
+    else if (type === 'door') part.rotation.y = travel * fraction;
     if (type === 'drawer') part.position.z = origin[2] + travel * fraction;
     if (type === 'move') part.position.x = settings.shift / 1000;
     part.userData.fraction = fraction;
   }
   function draw() {
     const height = kind === 'kitchen' ? 1.31 : 1.29;
-    const scale = kind === 'kitchen' ? 1 : 1.16;
+    const scale = kind === 'kitchen' ? 1 : ['corner', 'walkin'].includes(settings.layout) ? 1.02 : 1.16;
     camera.zoom = scale / (1 + Math.max(0, pitch - 0.415) * 0.42);
     camera.position.set(
       10 * Math.sin(yaw) * Math.cos(pitch),
@@ -49,6 +50,8 @@ function viewer(canvas) {
   function reset() {
     yaw = kind === 'kitchen' ? 0.635 : 0.465;
     pitch = kind === 'kitchen' ? 0.415 : 0.295;
+    if (settings.layout === 'corner') { yaw = 0.64; pitch = 0.42; }
+    if (settings.layout === 'walkin') { yaw = 0.15; pitch = 0.52; }
   }
   function release() {
     cancelAnimationFrame(animation);
@@ -82,17 +85,28 @@ function viewer(canvas) {
       if (open) settings.open.add(p.name);
       else settings.open.delete(p.name);
     }
+    // Slide the door clear before extending drawers, and retract them before closing it.
+    const leaf = parts().find(p => p.userData.coversDrawers);
+    if (leaf && open && items.some(p => p.userData.type === 'drawer')) settings.open.add(leaf.name);
+    if (leaf && !open && items.includes(leaf)) {
+      for (const p of parts()) if (p.userData.type === 'drawer') settings.open.delete(p.name);
+    }
     cancelAnimationFrame(animation);
     const start = performance.now();
     const changes = parts().filter(p => p.userData.type !== 'move')
       .map(p => ({ p, from: p.userData.fraction, to: Number(settings.open.has(p.name)) }))
       .filter(({ from, to }) => from !== to);
+    const staged = changes.some(c => c.p === leaf) && changes.some(c => c.p.userData.type === 'drawer');
+    const duration = staged ? 2 : 1;
     function tick(now) {
-      const t = reduced.matches ? 1 : T.MathUtils.clamp((now - start) / 420, 0, 1);
-      const ease = t * t * (3 - 2 * t);
-      for (const { p, from, to } of changes) applyPose(p, from + (to - from) * ease);
+      const elapsed = reduced.matches ? duration : (now - start) / 420;
+      for (const { p, from, to } of changes) {
+        const wait = staged && (p.userData.type === 'drawer' ? to === 1 : to === 0);
+        const t = T.MathUtils.clamp(elapsed - Number(wait), 0, 1);
+        applyPose(p, from + (to - from) * t * t * (3 - 2 * t));
+      }
       draw();
-      if (t < 1) animation = requestAnimationFrame(tick);
+      if (elapsed < duration) animation = requestAnimationFrame(tick);
     }
     tick(start);
   }

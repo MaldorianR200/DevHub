@@ -8,13 +8,17 @@ const fs = require('node:fs');
     await page.setContent('<canvas></canvas>');
     await page.addScriptTag({ path: 'assets/viewer.js' });
     const num = Number(process.argv[2]) || 1;
-    for (const id of ['kitchen', 'wardrobe']) {
+    const scenes = ['kitchen', 'wardrobe', 'corner', 'sliding', 'walkin'];
+    for (const id of scenes.filter(name => !process.argv[3] || process.argv.slice(3).includes(name))) {
       const data = await page.evaluate(
         async ({ id, num }) => {
           const canvas = document.createElement('canvas');
           const viewer = window.createViewer(canvas);
           viewer.size(num === 1 ? 800 : 1500);
-          viewer.select(id);
+          if (id === 'kitchen' || id === 'wardrobe') viewer.select(id);
+          else viewer.select('wardrobe', {
+            layout: id, width: 3650, height: 2700, depth: 800, finish: 'graphite', shift: 800, open: new Set(),
+          });
           if (num === 1) return canvas.toDataURL();
           const { sun, sky } = viewer;
           const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
