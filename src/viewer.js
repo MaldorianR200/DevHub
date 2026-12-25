@@ -17,8 +17,18 @@ function viewer(canvas) {
   sun.shadow.bias = -0.00018;
   sun.target.position.set(0, 1, 0);
   scene.add(sky, sun, sun.target);
-  const models = {};
-  let kind, yaw, pitch;
+  const materials = new Map();
+  const ray = new T.Raycaster();
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let kind, yaw, pitch, model, settings, animation;
+  const parts = () => model.children.filter(child => child.isGroup);
+  function applyPose(part, fraction) {
+    const { type, origin, travel } = part.userData;
+    if (type === 'door') part.rotation.y = travel * fraction;
+    if (type === 'drawer') part.position.z = origin[2] + travel * fraction;
+    if (type === 'move') part.position.x = settings.shift / 1000;
+    part.userData.fraction = fraction;
+  }
   function draw() {
     const height = kind === 'kitchen' ? 1.31 : 1.29;
     const scale = kind === 'kitchen' ? 1 : 1.16;
@@ -40,26 +50,73 @@ function viewer(canvas) {
     yaw = kind === 'kitchen' ? 0.635 : 0.465;
     pitch = kind === 'kitchen' ? 0.415 : 0.295;
   }
-  function select(next) {
-    if (kind) scene.remove(models[kind]);
-    kind = next;
-    scene.add((models[kind] ??= makeRoom(kind)));
-    reset();
+  function release() {
+    cancelAnimationFrame(animation);
+    if (!model) return;
+    scene.remove(model);
+    model.traverse(child => child.geometry?.dispose());
+  }
+  function rebuild() {
+    release();
+    model = makeRoom(kind, settings, materials);
+    scene.add(model);
+    for (const part of parts()) applyPose(part, Number(settings.open.has(part.name)));
     draw();
   }
+  function select(next, options = { width: 3650, height: 2700, depth: 800, finish: 'graphite',
+    shift: next === 'kitchen' ? 650 : 800, open: new Set() }) {
+    kind = next;
+    settings = options;
+    reset();
+    rebuild();
+  }
+  function pick(x, y) {
+    ray.setFromCamera({ x, y }, camera);
+    const parent = ray.intersectObject(model, true)[0]?.object.parent;
+    return parent?.userData.type ? parent : null;
+  }
+  function toggle(target) {
+    const items = parts().filter(p => p.userData.type === target || p.name === target);
+    const open = items.some(p => !settings.open.has(p.name));
+    for (const p of items) {
+      if (open) settings.open.add(p.name);
+      else settings.open.delete(p.name);
+    }
+    cancelAnimationFrame(animation);
+    const start = performance.now();
+    const changes = parts().filter(p => p.userData.type !== 'move')
+      .map(p => ({ p, from: p.userData.fraction, to: Number(settings.open.has(p.name)) }))
+      .filter(({ from, to }) => from !== to);
+    function tick(now) {
+      const t = reduced.matches ? 1 : T.MathUtils.clamp((now - start) / 420, 0, 1);
+      const ease = t * t * (3 - 2 * t);
+      for (const { p, from, to } of changes) applyPose(p, from + (to - from) * ease);
+      draw();
+      if (t < 1) animation = requestAnimationFrame(tick);
+    }
+    tick(start);
+  }
+  function move() {
+    applyPose(parts().find(p => p.userData.type === 'move'), 0);
+    draw();
+  }
+  // Project the one-metre rail onto the screen, including the current camera tilt.
+  function displacement(dx, dy) {
+    const axis = new T.Vector3(1, 0, 0).project(camera).sub(new T.Vector3().project(camera));
+    return 1000 * (dx * axis.x + dy * axis.y) / Math.max(0.002, axis.x ** 2 + axis.y ** 2);
+  }
   function dispose() {
-    for (const model of Object.values(models))
-      model.traverse((m) => {
-        if (!m.isMesh) return;
-        m.geometry.dispose();
-        m.material.map?.dispose();
-        m.material.dispose();
-      });
+    release();
+    for (const material of materials.values()) {
+      material.map?.dispose();
+      material.dispose();
+    }
     sun.shadow.dispose();
     renderer.dispose();
   }
   return {
-    select,
+    select, rebuild, pick, toggle, move, displacement,
+    isOpen: type => parts().filter(p => p.userData.type === type).every(p => settings.open.has(p.name)),
     draw,
     reset,
     size,

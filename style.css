@@ -409,8 +409,17 @@ canvas {
   bottom: 10%;
 }
 #enlarge {
-  width: 48px;
   height: 48px;
+  padding: 0 17px;
+  gap: 8px;
+  font-size: 14px;
+}
+#enlarge svg {
+  width: 16px;
+}
+.hint span {
+  text-align: center;
+  text-wrap: balance;
 }
 .hint {
   color: var(--muted);
@@ -704,19 +713,133 @@ dialog::backdrop {
   flex-wrap: wrap;
 }
 #large {
-  width: min(94vw, 112vh);
+  width: min(95vw, 1220px);
   overflow: auto;
-  padding: 30px 0;
+}
+#large[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 328px;
+  align-items: center;
 }
 #large #showroom {
-  width: min(90%, 87vh);
-  margin: auto;
+  grid-area: 1 / 1;
+  width: min(91%, 87dvh);
+  margin: 36px auto;
 }
-#large #enlarge {
+#large #enlarge, #large.static #controls {
   display: none;
+}
+#large.static {
+  grid-template-columns: 1fr;
 }
 #large #model {
   touch-action: none;
+}
+#controls {
+  grid-area: 1 / 2;
+  background: var(--panel);
+  padding: 26px 26px 20px;
+  border-left: 1px solid var(--line);
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+#controls h2 {
+  font-size: 28px;
+  margin: 0 44px 16px 0;
+}
+#controls h3, #controls label {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: normal;
+  margin-bottom: 10px;
+}
+#controls label, #controls h3 {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+}
+#wardrobe-options {
+  margin-bottom: 20px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+#wardrobe-options label {
+  font-weight: 450;
+}
+#controls output, #finish-name {
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+#controls input {
+  width: 100%;
+  margin: 2px 0 0;
+  height: 24px;
+  cursor: pointer;
+  accent-color: var(--blue);
+}
+.finishes {
+  display: flex;
+  justify-content: space-between;
+  padding: 3px;
+}
+.finishes button {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #0002;
+}
+.finishes button[aria-pressed=true] {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+.finishes button:focus-visible {
+  box-shadow: inset 0 0 0 3px var(--blue);
+}
+[data-finish=graphite] { background: #343840; }
+[data-finish=linen] { background: #f6f4ef; }
+[data-finish=oak], [data-finish=walnut] {
+  background: repeating-linear-gradient(86deg, #52250922, transparent 3px, #ffdfb82b 5px), #bb8758;
+}
+[data-finish=walnut] { background-color: #97613f; }
+[data-finish=sage] { background: #687d6c; }
+.part-actions {
+  display: grid;
+  gap: 8px;
+  margin: 6px 0 10px;
+}
+.part-actions button, #restore-scene {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 41px;
+  font-size: 14px;
+  font-weight: 540;
+  border-radius: 12px;
+  gap: 7px;
+}
+.part-actions button {
+  background: var(--soft);
+}
+.part-actions button:first-child {
+  color: white;
+  background: var(--primary);
+}
+.part-actions button:hover {
+  filter: brightness(0.94);
+}
+#restore-scene {
+  color: var(--muted);
+}
+#restore-scene:hover {
+  color: var(--ink);
+}
+#restore-scene svg {
+  width: 16px;
 }
 @media (max-width: 1100px) {
   .wrap {
@@ -799,8 +922,9 @@ dialog::backdrop {
     height: 34px;
   }
   #enlarge {
-    width: 44px;
     height: 44px;
+    padding-inline: 11px;
+    font-size: 13px;
   }
   header {
     height: 77px;
@@ -967,12 +1091,74 @@ dialog::backdrop {
   .bottom {
     font-size: 14px;
   }
-  #large {
-    padding: 64px 0 28px;
+  #large[open] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    max-height: 96dvh;
+    overflow: hidden;
+    border-radius: 18px;
   }
   #large #showroom {
-    width: 94%;
+    width: min(89%, 48dvh);
+    margin: 10px auto 14px;
+    z-index: 2;
   }
+  #large .close {
+    right: 6px;
+    top: 6px;
+    width: 36px;
+    height: 36px;
+  }
+  #large .hint, #controls h2 {
+    display: none;
+  }
+  #controls {
+    grid-area: 2 / 1;
+    overflow-y: auto;
+    justify-content: flex-start;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+    padding: 16px 21px 12px;
+  }
+  #wardrobe-options {
+    margin-bottom: 12px;
+    padding-bottom: 12px;
+  }
+  #controls label {
+    margin-bottom: 4px;
+  }
+  #large .toolbar {
+    padding-bottom: 2px;
+  }
+  #large #model {
+    touch-action: none;
+  }
+  .toolbar {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 740px) and (max-height: 520px) {
+  #large[open] {
+    grid-template-columns: minmax(0, 1fr) minmax(240px, 44%);
+    grid-template-rows: minmax(0, 1fr);
+    max-height: 94dvh;
+  }
+  #large #showroom { width: min(90%, 80dvh); }
+  #large #controls {
+    grid-area: 1 / 2;
+    padding-top: 44px;
+    border-top: 0;
+  }
+  #large .finishes button { width: 31px; height: 31px; }
+  #large.static { grid-template-columns: 1fr; }
+}
+@media (max-width: 370px) {
+  .switch button {
+    padding-inline: 9px;
+    gap: 4px;
+    font-size: 13px;
+  }
+  #enlarge svg { display: none; }
 }
 @media (max-width: 390px) {
   .btn {

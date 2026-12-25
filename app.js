@@ -97,7 +97,7 @@ function openProject(p) {
   const copy = p.body.map((text) => '<p>' + text + '</p>').join('');
   const note =
     p.type === '3d'
-      ? '<p><small>В портфолио можно поворачивать демонстрационную модель. Менять мебель и рассчитывать цену можно в самом конструкторе.</small></p>'
+      ? '<p><small>В демонстрационной сцене нажмите на дверцу или ящик. Расчёт стоимости доступен в самом конструкторе.</small></p>'
       : '';
   const actions =
     p.type === '3d'
@@ -182,42 +182,73 @@ const model = $('#model'),
   canvas = $('canvas'),
   poster = $('#poster'),
   reset = $('#reset');
-let kind = 'kitchen',
-  viewer,
-  loading,
-  unavailable = false,
-  active = false,
-  drag,
-  frame,
-  dx = 0,
-  dy = 0;
-function showPoster() {
-  cancelAnimationFrame(frame);
-  frame = 0;
-  dx = dy = 0;
-  active = false;
-  canvas.hidden = reset.hidden = true;
-  poster.hidden = false;
+const defaults = {
+  kitchen: { shift: 650 },
+  wardrobe: { width: 3650, height: 2700, depth: 800, finish: 'graphite', shift: 800 },
+};
+const state = {};
+const shift = $('#shift');
+const dimensions = $$('#wardrobe-options input');
+let kind, viewer, loading, unavailable = false, active = false, drag, frame;
+function freshSettings() {
+  return { ...defaults[kind], open: new Set() };
+}
+function syncControls() {
+  const kitchen = kind === 'kitchen';
+  const options = state[kind];
+  $('#scene-title').textContent = kitchen ? 'Кухня' : 'Шкаф';
+  $('#wardrobe-options').hidden = kitchen;
+  $('#object-label').textContent = kitchen ? 'Сдвинуть чашу' : 'Сдвинуть пуф';
+  shift.min = kitchen ? -420 : -1550;
+  shift.max = kitchen ? 1090 : 820;
+  for (const input of [shift, ...dimensions]) {
+    if (input !== shift && kitchen) continue;
+    input.value = options[input.id];
+    const mm = input === shift ? options.shift - defaults[kind].shift : options[input.id];
+    const label = input !== shift ? mm + ' мм' : mm === 0 ? 'На месте'
+      : Math.abs(mm) + ' мм ' + (mm < 0 ? 'влево' : 'вправо');
+    $('output[for="' + input.id + '"]').value = label;
+    input.setAttribute('aria-valuetext', label);
+  }
+  for (const b of $$('[data-finish]')) {
+    const selected = b.dataset.finish === options.finish;
+    b.setAttribute('aria-pressed', String(selected));
+    if (selected) $('#finish-name').textContent = b.title;
+  }
+  for (const button of $$('[data-part]')) {
+    const type = button.dataset.part;
+    const open = active && viewer.isOpen(type);
+    button.textContent = type === 'door'
+      ? (open ? 'Закрыть дверцы' : 'Открыть дверцы')
+      : (open ? 'Задвинуть ящики' : 'Выдвинуть ящики');
+  }
 }
 function selectScene(id) {
   kind = id;
-  showPoster();
-  const p = projects.find((p) => p.id === kind);
+  state[kind] ??= freshSettings();
+  cancelAnimationFrame(frame);
+  drag = null;
+  active = false;
+  canvas.hidden = reset.hidden = true;
+  poster.hidden = false;
+  const p = projects.find(p => p.id === kind);
   poster.src = imagePath(p);
   poster.alt = p.alt;
   for (const b of $$('[data-scene]')) b.setAttribute('aria-pressed', String(b.dataset.scene === kind));
-  model.setAttribute(
-    'aria-label',
-    (kind === 'kitchen' ? 'Кухня' : 'Шкаф') +
-      (unavailable ? '' : '. Для поворота используйте стрелки или перетаскивание'),
-  );
+  syncControls();
+  model.style.cursor = unavailable ? 'default' : '';
+  model.setAttribute('aria-label', $('#scene-title').textContent + (unavailable ? '' :
+    '. Стрелки поворачивают сцену. Нажмите на дверцу или ящик, чтобы открыть или закрыть.'));
+  const changed = state[kind].open.size || Object.keys(defaults[kind]).some(k => state[kind][k] !== defaults[kind][k]);
+  if (!unavailable && (large.open || changed)) interact();
 }
 function fallback() {
   unavailable = true;
-  showPoster();
+  large.classList.add('static');
   selectScene(kind);
   model.style.cursor = 'default';
   model.removeAttribute('tabindex');
+  $('#enlarge').lastChild.textContent = 'Увеличить';
   $('.hint').textContent = 'Показано изображение модели. 3D недоступно.';
 }
 function load() {
@@ -232,53 +263,119 @@ function load() {
   return loading;
 }
 const width = () => Math.min(model.clientWidth * Math.min(2, devicePixelRatio), 1500);
-async function turn(x, y) {
+async function interact(action) {
   if (unavailable) return;
-  dx += x;
-  dy += y;
-  if (frame) return;
-  frame = requestAnimationFrame(async () => {
-    try {
-      await load();
-      if (!frame) return;
-      if (!active) {
-        viewer ??= window.createViewer(canvas);
-        viewer.size(width());
-        viewer.select(kind);
-        active = true;
-      }
-      viewer.rotate(dx, dy);
-      dx = dy = frame = 0;
-      canvas.hidden = reset.hidden = false;
+  const scene = kind;
+  try {
+    await load();
+    if (unavailable || scene !== kind) return;
+    if (!active) {
+      viewer ??= window.createViewer(canvas);
+      viewer.size(width());
+      viewer.select(kind, state[kind]);
+      active = true;
+      canvas.hidden = false;
       poster.hidden = true;
-    } catch {
-      fallback();
+      syncControls();
+    }
+    action?.();
+  } catch (error) {
+    console.warn('3D:', error);
+    fallback();
+  }
+}
+function renderSoon(action) {
+  cancelAnimationFrame(frame);
+  frame = requestAnimationFrame(() => interact(action));
+}
+function togglePart(name) {
+  viewer.toggle(name);
+  syncControls();
+}
+for (const b of $$('[data-part]')) b.onclick = () => interact(() => togglePart(b.dataset.part));
+for (const b of $$('[data-finish]')) b.onclick = () => {
+  state[kind].finish = b.dataset.finish;
+  syncControls();
+  renderSoon(() => viewer.rebuild());
+};
+for (const input of dimensions) input.oninput = () => {
+  state[kind][input.id] = input.valueAsNumber;
+  syncControls();
+  renderSoon(() => viewer.rebuild());
+};
+function moveObject(x) {
+  shift.value = Math.round(x / 10) * 10;
+  state[kind].shift = shift.valueAsNumber;
+  syncControls();
+  viewer.move();
+}
+shift.oninput = () => interact(() => moveObject(shift.valueAsNumber));
+$('#restore-scene').onclick = () => {
+  state[kind] = freshSettings();
+  selectScene(kind);
+};
+function rotate(x, y) {
+  viewer.rotate(x, y);
+  reset.hidden = false;
+}
+function resetView() {
+  if (!active) return;
+  viewer.reset();
+  viewer.draw();
+  reset.hidden = true;
+}
+function point(e) {
+  const rect = model.getBoundingClientRect();
+  return [2 * (e.clientX - rect.left) / rect.width - 1, 1 - 2 * (e.clientY - rect.top) / rect.height];
+}
+model.addEventListener('pointerdown', e => {
+  if (e.button !== 0 || unavailable || drag) return;
+  model.setPointerCapture(e.pointerId);
+  const start = point(e);
+  drag = { id: e.pointerId, start, prev: start, x: e.clientX, y: e.clientY, shift: state[kind].shift };
+  const gesture = drag;
+  interact(() => { gesture.part = viewer.pick(...start); });
+});
+model.addEventListener('pointermove', e => {
+  if (unavailable) return;
+  if (!drag) {
+    if (active && e.pointerType === 'mouse') {
+      const type = viewer.pick(...point(e))?.userData.type;
+      model.style.cursor = type === 'move' ? 'ew-resize' : type ? 'pointer' : '';
+    }
+    return;
+  }
+  if (drag.id !== e.pointerId) return;
+  if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return;
+  drag.moved = true;
+  const gesture = drag;
+  const current = point(e);
+  renderSoon(() => {
+    if (gesture.part?.userData.type === 'move') {
+      const distance = viewer.displacement(current[0] - gesture.start[0], current[1] - gesture.start[1]);
+      moveObject(gesture.shift + distance);
+    } else {
+      rotate((gesture.prev[0] - current[0]) * 1.5, (gesture.prev[1] - current[1]) * 1.2);
+      gesture.prev = current;
     }
   });
-}
-model.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0 || unavailable) return;
-  model.setPointerCapture(e.pointerId);
-  drag = { x: e.clientX, y: e.clientY, id: e.pointerId };
-  load().catch(fallback);
 });
-model.addEventListener('pointermove', (e) => {
-  if (!drag || drag.id !== e.pointerId) return;
-  const factor = 3 / model.clientWidth;
-  turn((drag.x - e.clientX) * factor, (e.clientY - drag.y) * factor);
-  drag.x = e.clientX;
-  drag.y = e.clientY;
+model.addEventListener('pointerup', e => {
+  if (drag?.id !== e.pointerId) return;
+  const gesture = drag;
+  drag = null;
+  if (!gesture.moved) interact(() => {
+    if (gesture.part && gesture.part.userData.type !== 'move') togglePart(gesture.part.name);
+  });
 });
-model.addEventListener('lostpointercapture', () => (drag = null));
-model.addEventListener('keydown', (e) => {
-  const step = { ArrowRight: [-0.16, 0], ArrowLeft: [0.16, 0], ArrowUp: [0, 0.13], ArrowDown: [0, -0.13] }[
-    e.key
-  ];
-  if (step) {
-    e.preventDefault();
-    turn(...step);
-  }
-  if (e.key === 'Home') showPoster();
+model.addEventListener('lostpointercapture', e => {
+  if (drag?.id === e.pointerId) drag = null;
+});
+model.addEventListener('keydown', e => {
+  const step = { ArrowRight: [-0.16, 0], ArrowLeft: [0.16, 0], ArrowUp: [0, 0.13], ArrowDown: [0, -0.13] }[e.key];
+  if (step || e.key === 'Home') e.preventDefault();
+  if (step) interact(() => rotate(...step));
+  if (e.key === 'Home') resetView();
 });
 canvas.addEventListener('webglcontextlost', fallback);
 new ResizeObserver(() => {
@@ -289,15 +386,18 @@ new ResizeObserver(() => {
 }).observe(model);
 for (const b of $$('[data-scene]')) b.onclick = () => selectScene(b.dataset.scene);
 reset.onclick = () => {
-  showPoster();
+  resetView();
   model.focus({ preventScroll: true });
 };
 function enlarge() {
   large.append($('#showroom'));
   large.showModal();
+  large.scrollTop = 0;
+  interact();
 }
 $('#enlarge').onclick = enlarge;
 large.onclose = () => $('#home').append($('#showroom'));
+selectScene('kitchen');
 window.addEventListener('pagehide', (e) => {
   if (!e.persisted) viewer?.dispose();
 });

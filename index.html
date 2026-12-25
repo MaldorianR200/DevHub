@@ -124,12 +124,12 @@
                   <svg><use href="#cupboard" /></svg>Шкаф
                 </button>
               </div>
-              <button class="round" id="enlarge" title="Развернуть сцену" aria-label="Развернуть сцену">
-                <svg><use href="#expand" /></svg>
+              <button class="btn outline" id="enlarge" aria-haspopup="dialog">
+                <svg><use href="#expand" /></svg>Настроить
               </button>
             </div>
             <div class="hint" aria-live="polite">
-              <svg><use href="#orbit" /></svg><span>Перетащите, чтобы повернуть</span>
+              <svg><use href="#orbit" /></svg><span>Нажмите на дверцу или ящик. Потяните фон для поворота.</span>
             </div>
           </div>
         </div>
@@ -256,6 +256,37 @@
       <button class="round close" aria-label="Закрыть">
         <svg><use href="#close" /></svg>
       </button>
+      <aside id="controls" aria-label="Настройки модели">
+        <h2 id="scene-title">Кухня</h2>
+        <div id="wardrobe-options" hidden>
+          <h3>Размеры шкафа</h3>
+          <label>Ширина <output for="width"></output>
+            <input type="range" id="width" min="2400" max="3800" step="10" value="3650" />
+          </label>
+          <label>Высота <output for="height"></output>
+            <input type="range" id="height" min="2000" max="2800" step="10" value="2700" />
+          </label>
+          <label>Глубина <output for="depth"></output>
+            <input type="range" id="depth" min="450" max="800" step="10" value="800" />
+          </label>
+          <h3>Фасады <span id="finish-name"></span></h3>
+          <div class="finishes" role="group" aria-label="Материал фасадов">
+            <button data-finish="graphite" aria-label="Графит" title="Графит"></button>
+            <button data-finish="linen" aria-label="Молочный" title="Молочный"></button>
+            <button data-finish="oak" aria-label="Дуб" title="Дуб"></button>
+            <button data-finish="walnut" aria-label="Орех" title="Орех"></button>
+            <button data-finish="sage" aria-label="Шалфей" title="Шалфей"></button>
+          </div>
+        </div>
+        <label><span id="object-label"></span><output for="shift"></output>
+          <input type="range" id="shift" step="10" />
+        </label>
+        <div class="part-actions">
+          <button data-part="door">Открыть дверцы</button>
+          <button data-part="drawer">Выдвинуть ящики</button>
+        </div>
+        <button id="restore-scene"><svg><use href="#restore" /></svg>Сбросить настройки</button>
+      </aside>
     </dialog>
   </body>
 </html>

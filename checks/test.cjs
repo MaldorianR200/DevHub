@@ -2,6 +2,76 @@ const { chromium } = require('playwright-core');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const { pathToFileURL } = require('node:url');
+async function checkFurniture(page, scene) {
+  await page.waitForSelector('canvas:visible');
+  const image = () => page.evaluate(() => document.querySelector('canvas').toDataURL('image/jpeg', 0.4));
+  // Hit-test around the projected centre, then use normal mouse input.
+  async function target(type) {
+    const points = scene === 'kitchen'
+      ? { move: [0.524, 0.59], drawer: [0.837, 0.646], door: [0.708, 0.29] }
+      : { move: [0.552, 0.795], drawer: [0.396, 0.626], door: [0.26, 0.44] };
+    return page.evaluate(({ type, point }) => {
+      const r = document.querySelector('#model').getBoundingClientRect();
+      for (const dx of [0, 0.02, -0.02, 0.04, -0.04])
+        for (const dy of [0, 0.02, -0.02, 0.04, -0.04]) {
+          const x = point[0] + dx, y = point[1] + dy;
+          if (viewer.pick(2 * x - 1, 1 - 2 * y)?.userData.type === type)
+            return [r.x + x * r.width, r.y + y * r.height];
+        }
+      throw new Error('No visible ' + type);
+    }, { type, point: points[type] });
+  }
+  const shift = await page.inputValue('#shift');
+  const [x, y] = await target('move');
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 58, y, { steps: 3 });
+  await page.mouse.up();
+  await page.waitForFunction(old => document.querySelector('#shift').value !== old, shift);
+  assert.equal(await page.isVisible('#reset'), false);
+  for (const type of ['door', 'drawer']) {
+    const before = await image();
+    await page.mouse.click(...await target(type));
+    await page.waitForFunction(type => [...state[kind].open].some(id => id.startsWith(type)), type);
+    assert.ok(before !== await image(), type + ' did not move');
+    await page.click('[data-part="' + type + '"]');
+    assert.equal(await page.evaluate(t => viewer.isOpen(t), type), true);
+  }
+  if (scene === 'wardrobe') {
+    for (const id of ['width', 'height', 'depth']) {
+      const before = await image();
+      await page.locator('#' + id).press('Home');
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.ok(before !== await image(), id + ' did not change');
+      await page.locator('#' + id).press('End');
+    }
+    await page.click('[data-finish="sage"]');
+    assert.equal(await page.innerText('#finish-name'), 'Шалфей');
+    await page.locator('#width').press('ArrowLeft');
+    await page.locator('#shift').press('Home');
+    await page.evaluate(() => document.activeElement.blur());
+    await page.screenshot({ path: 'checks/closet-open.jpg', quality: 90 });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: 'checks/closet-mobile.jpg' });
+    for (const [width, height] of [[390, 844], [320, 568], [667, 375]]) {
+      await page.setViewportSize({ width, height });
+      assert.ok(await page.locator('#large').evaluate(el => el.scrollWidth <= el.clientWidth));
+      await page.locator('#restore-scene').scrollIntoViewIfNeeded();
+      assert.ok(await page.locator('#restore-scene').evaluate(el => {
+        const r = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      }), 'Reset unreachable at ' + width);
+    }
+    await page.setViewportSize({ width: 1280, height: 860 });
+  } else {
+    await page.evaluate(() => document.activeElement.blur());
+    await page.screenshot({ path: 'checks/kitchen-open.jpg', quality: 90 });
+  }
+  for (const type of ['door', 'drawer']) await page.click('[data-part="' + type + '"]');
+  assert.equal(await page.evaluate(() => state[kind].open.size), 0);
+  console.log(scene, 'controls OK');
+}
+
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] });
   try {
@@ -71,11 +141,16 @@ const { pathToFileURL } = require('node:url');
     await page.waitForSelector('#large[open]');
     await page.screenshot({ path: 'checks/rotated.jpg' });
     await page.click('#reset');
-    assert.equal(await page.isVisible('#poster'), true);
+    assert.equal(await page.isVisible('#reset'), false);
+    assert.equal(await page.isVisible('canvas'), true);
+    await checkFurniture(page, 'wardrobe');
+    await page.click('#restore-scene');
     await page.click('#large .close');
     await page.locator('.card').first().click();
     await page.click('#demo');
     await page.waitForSelector('#large[open]');
+    await checkFurniture(page, 'kitchen');
+    await page.click('#restore-scene');
     const b = await page.locator('#model').boundingBox();
     await page.mouse.move(b.x + 160, b.y + 150);
     await page.mouse.down();
@@ -85,6 +160,7 @@ const { pathToFileURL } = require('node:url');
     await page.keyboard.press('Escape');
     await page.click('#theme');
     await page.click('#reset');
+    await page.click('[data-scene="kitchen"]');
     await page.screenshot({ path: 'checks/dark.jpg' });
     assert.equal(await page.locator('html.dark').count(), 1);
     assert.deepEqual(errors, []);
@@ -101,6 +177,8 @@ const { pathToFileURL } = require('node:url');
     await fallback.waitForSelector('.hint:has-text("3D недоступно")', { timeout: 10000 });
     await fallback.click('[data-scene="wardrobe"]');
     assert.equal(await fallback.isVisible('#poster'), true);
+    await fallback.click('#enlarge');
+    assert.equal(await fallback.isVisible('#controls'), false);
     console.log('Fallback OK');
     console.log('OK');
   } finally {

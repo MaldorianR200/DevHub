@@ -3,10 +3,9 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // Dimensions are in metres. The front of the room faces +Z.
-export function makeRoom(kind) {
-  const room = new T.Group(),
-    materials = new Map(),
-    batches = new Map();
+export function makeRoom(kind, settings, materials) {
+  const room = new T.Group();
+  let batches = new Map();
   let seed = 27;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const chalk = 0xf6f4ef,
@@ -15,6 +14,7 @@ export function makeRoom(kind) {
     dark = 0x343840,
     milk = 0xfffefd;
   const wood = (base, grain = 1) => {
+    if (materials.has(base)) return materials.get(base);
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 512;
     const g = canvas.getContext('2d');
@@ -36,12 +36,16 @@ export function makeRoom(kind) {
     const map = new T.CanvasTexture(canvas);
     map.colorSpace = T.SRGBColorSpace;
     map.anisotropy = 4;
-    return new T.MeshStandardMaterial({ map, roughness: 0.75 });
+    const finish = new T.MeshStandardMaterial({ map, roughness: 0.75 });
+    materials.set(base, finish);
+    return finish;
   };
   const oak = wood('#bb8758'),
     walnut = wood('#97613f'),
     ash = wood('#e5cdb0', 0.68),
     birch = wood('#d3a375');
+  // Texture generation runs only once. Keep floorboards and leaves stable on resize.
+  seed = 27;
   function add(geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) {
     if (!mat.isMaterial) {
       if (!materials.has(mat)) materials.set(mat, new T.MeshStandardMaterial({ color: mat }));
@@ -103,7 +107,43 @@ export function makeRoom(kind) {
       }
     }
   }
-  const strip = new T.MeshBasicMaterial({ color: 0xffedbe });
+  if (!materials.has('light')) materials.set('light', new T.MeshBasicMaterial({ color: 0xffedbe }));
+  const strip = materials.get('light');
+
+  // Batch by material within a moving part, in coordinates relative to its hinge or rail.
+  function flush(parent) {
+    const { x, y, z } = parent.position;
+    for (const [material, geometries] of batches) {
+      const geometry = mergeGeometries(geometries).translate(-x, -y, -z);
+      const mesh = new T.Mesh(geometry, material);
+      mesh.castShadow = mesh.receiveShadow = true;
+      parent.add(mesh);
+      geometries.forEach(g => g.dispose());
+    }
+  }
+  function part(type, origin, travel, build) {
+    const group = new T.Group();
+    group.name = type + '-' + room.children.length;
+    group.position.set(...origin);
+    group.userData = { type, travel, origin };
+    const fixed = batches;
+    batches = new Map();
+    build();
+    flush(group);
+    batches = fixed;
+    room.add(group);
+  }
+  function drawer(mat, x, y, front, w, h, depth, handle = false) {
+    part('drawer', [x, y, front], depth * 0.82, () => {
+      box(mat, x, y, front, w, h, 0.03);
+      if (handle) box(black, x, y + h * 0.24, front + 0.028, 0.24, 0.017, 0.03);
+      const z = front - depth / 2 - 0.016;
+      box(birch, x, y - h * 0.39, z, w - 0.06, 0.016, depth);
+      for (const side of [-1, 1])
+        box(birch, x + side * (w / 2 - 0.04), y, z, 0.018, h * 0.79, depth);
+      box(birch, x, y, z - depth / 2, w - 0.06, h * 0.79, 0.018);
+    });
+  }
   function floor(w, d) {
     box(0xe6e5e1, 0, -0.104, 0, w, 0.18, d, 0.016);
     for (let i = 0; i < 20; i++) {
@@ -121,11 +161,30 @@ export function makeRoom(kind) {
     box(chalk, 0, 1.43, -1.817, 4.95, 2.86, 0.126);
     box(chalk, -2.41, 1.43, -0.15, 0.13, 2.86, 3.42);
     // Tall oak cabinets and two integrated appliances.
-    box(walnut, -2.045, 1.415, -0.13, 0.61, 2.75, 3.23);
+    box(walnut, -2.31, 1.415, -0.13, 0.08, 2.75, 3.23);
+    for (let i = 0; i <= 5; i++)
+      box(walnut, -2.015, 1.415, -1.743 + i * 0.644, 0.55, 2.75, 0.028);
+    for (const y of [0.078, 0.54, 1.07, 1.59, 2.085, 2.77])
+      box(oak, -2.017, y, -0.13, 0.548, 0.03, 3.22);
     box(black, -2.065, 0.048, -0.13, 0.52, 0.096, 3.16);
     for (let i = 0; i < 5; i++) {
       const z = -1.421 + i * 0.644;
-      box(i % 2 ? oak : birch, -1.718, 2.432, z, 0.044, 0.682, 0.633);
+      // The worktop blocks the two corner bays. Use paired narrow leaves next to the island.
+      const sideDoor = (y, height, mat, handle = false) => {
+        if (i < 2) {
+          box(mat, -1.723, y, z, 0.034, height, 0.632);
+          return;
+        }
+        const paired = i >= 3 && y < 2;
+        for (const sign of paired ? [-1, 1] : [i === 2 ? -1 : 1]) {
+          const center = paired ? z + sign * 0.159 : z;
+          part('door', [-1.705, y, z + sign * 0.315], -sign * 1.48, () => {
+            box(mat, -1.723, y, center, 0.034, height, paired ? 0.311 : 0.632);
+            if (handle) box(black, -1.69, 1.056, z + sign * (paired ? 0.045 : -0.276), 0.043, 0.69, 0.018);
+          });
+        }
+      };
+      sideDoor(2.432, 0.682, i % 2 ? oak : birch);
       if (i === 3) {
         for (const y of [1.08, 1.657]) {
           box(black, -1.704, y, z, 0.07, 0.567, 0.629);
@@ -135,16 +194,18 @@ export function makeRoom(kind) {
             cyl(steel, -1.66, y + 0.218, z + k * 0.208, 0.033, 0.024, 0.033, 0, Math.PI / 2);
           box(0xadcfef, -1.656, y + 0.218, z, 0.008, 0.016, 0.058);
         }
-        box(oak, -1.718, 0.437, z, 0.044, 0.69, 0.633);
+        sideDoor(0.437, 0.69, oak);
         box(oak, -1.718, 2.016, z, 0.044, 0.126, 0.633);
       } else {
-        box(i === 1 ? birch : oak, -1.718, 1.088, z, 0.044, 1.982, 0.633);
-        if (i > 0) box(black, -1.674, 1.056, z + (i === 2 ? 0.276 : -0.276), 0.043, 0.69, 0.018);
+        sideDoor(1.088, 1.982, i === 1 ? birch : oak, true);
       }
     }
     box(oak, -2.015, 1.428, 1.494, 0.657, 2.736, 0.035);
     // Worktop, ceramic backsplash and handleless fronts.
-    box(black, 0.366, 0.44, -1.446, 4.101, 0.88, 0.579);
+    box(black, 0.366, 0.045, -1.446, 4.101, 0.09, 0.579);
+    box(black, 0.366, 0.44, -1.716, 4.101, 0.88, 0.039);
+    for (let i = 0; i <= 6; i++)
+      box(black, -1.679 + i * 0.682, 0.44, -1.429, 0.022, 0.88, 0.56);
     box(milk, 0.366, 0.92, -1.395, 4.132, 0.075, 0.718, 0.009);
     box(0xede7df, 0.37, 1.414, -1.724, 4.117, 1, 0.048);
     for (let i = 0; i < 6; i++) {
@@ -154,8 +215,22 @@ export function makeRoom(kind) {
         [0.575, 0.286],
         [0.8, 0.133],
       ])
-        box(dark, x, y, -1.135, 0.674, h, 0.052);
-      box(chalk, x, 2.199, -1.513, 0.674, 1.155, 0.463);
+        drawer(dark, x, y, -1.125, 0.674, h, 0.505);
+      box(birch, x, 2.199, -1.705, 0.674, 1.155, 0.04);
+      for (const side of [-1, 1])
+        box(chalk, x + side * 0.324, 2.199, -1.52, 0.026, 1.155, 0.4);
+      for (const y of [1.636, 2.015, 2.391, 2.761]) {
+        box(y > 2.4 ? chalk : oak, x, y, -1.516, 0.632, 0.027, 0.39);
+        if (y > 2.4) continue;
+        for (const side of [-1, 1]) {
+          const jar = x + side * 0.137;
+          const height = side === 1 ? 0.21 : 0.16;
+          cyl((i + side) % 3 ? milk : dark, jar, y + 0.014 + height / 2, -1.48, 0.088, height);
+          cyl(walnut, jar, y + 0.027 + height, -1.48, 0.09, 0.026);
+        }
+      }
+      part('door', [x - 0.336, 2.199, -1.281], -1.49, () =>
+        box(chalk, x, 2.199, -1.299, 0.674, 1.155, 0.034));
     }
     box(oak, 0.37, 1.593, -1.518, 4.108, 0.05, 0.442);
     box(strip, 0.37, 1.565, -1.361, 4.05, 0.009, 0.022);
@@ -206,17 +281,19 @@ export function makeRoom(kind) {
       cyl(walnut, x, 0.665, 1.36, 0.209, 0.05, 0.22);
       cyl(oak, x, 0.701, 1.36, 0.22, 0.025, 0.205);
     }
-    cyl(black, 0.654, 1.064, 0.6, 0.112, 0.112, 0.215);
-    for (let i = 0; i < 6; i++)
-      oval(
-        i % 2 ? 0xe98921 : 0xffb634,
-        0.65 + Math.cos(i * 2.3) * 0.105,
-        1.133 + i * 0.008,
-        0.6 + Math.sin(i * 2.3) * 0.098,
-        0.067,
-        0.061,
-        0.064,
-      );
+    part('move', [0.65, 1.01, 0.6], 0, () => {
+      cyl(black, 0.654, 1.064, 0.6, 0.112, 0.112, 0.215);
+      for (let i = 0; i < 6; i++)
+        oval(
+          i % 2 ? 0xe98921 : 0xffb634,
+          0.65 + Math.cos(i * 2.3) * 0.105,
+          1.133 + i * 0.008,
+          0.6 + Math.sin(i * 2.3) * 0.098,
+          0.067,
+          0.061,
+          0.064,
+        );
+    });
     plant(-0.84, 1.01, 0.559, 0.531, 0x373434);
     box(black, -0.02, 2.842, 0.479, 2.08, 0.04, 0.06);
     for (const x of [-0.831, -0.02, 0.791]) {
@@ -227,55 +304,79 @@ export function makeRoom(kind) {
     }
     plant(1.979, 0, 0.287, 1.485, 0xe7dfd0);
   } else {
-    floor(4.56, 2.32);
+    floor(4.56, 2.58);
     box(chalk, 0, 1.43, -1.104, 4.56, 2.86, 0.112);
-    box(walnut, -0.33, 1.339, -0.994, 3.63, 2.678, 0.07);
-    for (const x of [-2.14, -1.28, -0.36, 0.59, 1.46]) box(oak, x, 1.347, -0.661, 0.058, 2.694, 0.737);
-    for (const y of [0.068, 2.17, 2.667]) box(oak, -0.34, y, -0.661, 3.654, 0.053, 0.737);
-    box(dark, -1.714, 1.37, -0.256, 0.846, 2.582, 0.053);
-    box(dark, 1.029, 1.37, -0.256, 0.856, 2.582, 0.053);
-    for (const x of [-1.381, 0.69]) box(birch, x, 1.28, -0.21, 0.024, 1.18, 0.047);
-    for (const y of [0.5, 0.905, 1.31, 1.72]) box(birch, 0.113, y, -0.654, 0.913, 0.038, 0.7);
-    for (const y of [0.202, 0.454, 0.706]) {
-      box(chalk, -0.813, y, -0.606, 0.85, 0.239, 0.635);
-      box(black, -0.813, y + 0.058, -0.275, 0.27, 0.017, 0.03);
+    const w = settings.width / 1000, h = settings.height / 1000, d = settings.depth / 1000;
+    const cx = -0.34, bay = w / 4, back = -1.04, front = back + d - 0.016;
+    const inside = d - 0.08, mid = back + d / 2;
+    const finishes = { graphite: dark, linen: chalk, oak, walnut, sage: 0x687d6c };
+    const facade = finishes[settings.finish];
+    const panel = settings.finish === 'walnut' ? walnut : oak;
+
+    // Keep the back against the wall and preserve board thickness as the bays change.
+    box(walnut, cx, h / 2, back + 0.012, w, h, 0.024);
+    for (let i = -2; i <= 2; i++)
+      box(panel, cx + i * (bay - 0.009), h / 2, mid, 0.036, h, d - 0.068);
+    const top = h * 0.805;
+    for (const y of [0.068, top, h - 0.02])
+      box(panel, cx, y, mid, w, 0.04, d - 0.068);
+    for (const side of [-1, 1]) {
+      const hinge = cx + side * (w / 2 - 0.004);
+      const x = cx + side * 1.5 * bay;
+      part('door', [hinge, h / 2, front + 0.016], side * 1.49, () => {
+        box(facade, x, (h + 0.04) / 2, front, bay - 0.008, h - 0.132, 0.032);
+        box(birch, x - side * (bay / 2 - 0.074), h * 0.48, front + 0.039, 0.024, h * 0.43, 0.047);
+      });
+      for (let i = 1; i <= 4; i++) {
+        const y = 0.09 + (top - 0.09) * i / 5;
+        box(panel, x, y, mid, bay - 0.032, 0.024, inside);
+        if (i % 2) box(0xccc0ae, x, y + 0.119, mid, bay * 0.66, 0.21, inside * 0.83, 0.015);
+      }
     }
-    for (const y of [0.095, 0.532, 1.343, 1.75, 2.21]) {
-      for (let i = 0; i < 3; i++)
-        box([0xc0b9a9, 0x637585, chalk][i], 0.086, y + 0.052 + i * 0.101, -0.565, 0.558, 0.105, 0.419, 0.045);
+    const left = cx - bay / 2, right = cx + bay / 2;
+    const row = (top - 0.068) / 5;
+    for (let i = 0; i <= 5; i++) {
+      const y = (i === 5 ? top : 0.068 + row * i) + 0.02;
+      if (i > 0 && i < 5) box(panel, right, y - 0.02, mid, bay - 0.032, 0.04, inside);
+      if (i === 2) {
+        box(0xd2c4b1, right, y + 0.115, mid, bay * 0.74, 0.23, inside * 0.82, 0.013);
+        box(black, right, y + 0.12, mid + inside * 0.41, 0.13, 0.035, 0.01);
+      } else {
+        for (let j = 0; j < 3; j++)
+          box([0xc0b9a9, 0x637585, chalk][j], right, y + 0.04 + j * 0.08, mid,
+            bay * 0.64, 0.08, inside * 0.76, 0.032);
+      }
     }
-    for (const x of [-0.99, -0.614, 0.113]) {
-      box(0xd2c4b1, x, x === 0.113 ? 1.078 : 2.352, -0.594, x === 0.113 ? 0.702 : 0.351, 0.29, 0.5, 0.013);
-      box(black, x, x === 0.113 ? 1.095 : 2.37, -0.337, 0.13, 0.035, 0.01);
+    const step = h * 0.093;
+    for (let i = 0; i < 3; i++)
+      drawer(settings.finish === 'graphite' ? chalk : facade, left, 0.09 + (i + 0.5) * step,
+        front, bay - 0.058, step - 0.012, inside * 0.92, true);
+    for (const side of [-1, 1]) {
+      const x = left + side * bay * 0.206;
+      box(0xd2c4b1, x, top + 0.15, mid, bay * 0.38, 0.26, inside * 0.83, 0.013);
+      box(black, x, top + 0.16, mid + inside * 0.415, 0.13, 0.035, 0.01);
     }
-    cyl(steel, -0.815, 2.042, -0.53, 0.019, 0.92, 0.019, 0, Math.PI / 2);
+    const rail = top - 0.125;
+    cyl(steel, left, rail, mid, 0.019, bay, 0.019, 0, Math.PI / 2);
+    const length = rail - 0.32 - step * 3;
     for (let i = 0; i < 8; i++) {
-      const x = -1.167 + 0.1 * i;
+      const x = left + (i - 3.5) * (bay - 0.08) / 8;
       const c = [milk, 0x738ba0, 0xada294, 0x3a4554][i % 4];
-      tube(
-        black,
-        [
-          [x, 2.058, -0.556],
-          [x, 2.042, -0.486],
-          [x, 1.96, -0.52],
-          [x, 1.882, -0.315],
-        ],
-        0.011,
-      );
-      box(c, x, 1.433, -0.533, 0.096, 0.905, 0.47, 0.043);
-      box(c, x, 1.562, -0.304, 0.091, 0.591, 0.129, 0.044, 0, -0.06);
+      tube(black, [
+        [x, rail + 0.02, mid - 0.026], [x, rail, mid + 0.044],
+        [x, rail - 0.082, mid], [x, rail - 0.16, mid + inside * 0.32],
+      ], 0.011);
+      box(c, x, rail - 0.15 - length / 2, mid, (bay - 0.09) / 8, length, inside * 0.74, 0.03);
+      box(c, x, rail - 0.15 - length / 3, mid + inside * 0.36,
+        (bay - 0.11) / 8, length * 0.67, 0.1, 0.03, 0, -0.06);
     }
-    plant(1.88, 0, -0.389, 1.45);
-    cyl(oak, 0.8, 0.078, 0.554, 0.34, 0.15);
-    cyl(0xd3b9a0, 0.8, 0.259, 0.554, 0.35, 0.267);
-    oval(0xe6d3bd, 0.8, 0.378, 0.554, 0.353, 0.068, 0.353);
+    plant(1.93, 0, -0.389, 1.45, 0xe7dfd0);
+    part('move', [0.8, 0, 0.91], 0, () => {
+      cyl(oak, 0.8, 0.078, 0.91, 0.34, 0.15);
+      cyl(0xd3b9a0, 0.8, 0.259, 0.91, 0.35, 0.267);
+      oval(0xe6d3bd, 0.8, 0.378, 0.91, 0.353, 0.068, 0.353);
+    });
   }
-  // One draw call per finish.
-  for (const [mat, geos] of batches) {
-    const mesh = new T.Mesh(mergeGeometries(geos), mat);
-    mesh.castShadow = mesh.receiveShadow = true;
-    room.add(mesh);
-    geos.forEach((g) => g.dispose());
-  }
+  flush(room);
   return room;
 }
