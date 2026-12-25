@@ -1,0 +1,16 @@
+{
+  "dependencies": {
+    "@fontsource-variable/onest": "^5.3.2",
+    "esbuild": "^0.25.12",
+    "playwright-core": "^1.56.1",
+    "simple-icons": "^15.22.0",
+    "three": "^0.167.1"
+  },
+  "name": "devhub",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs",
+    "resume": "node checks/resume.mjs",
+    "test": "node checks/test.cjs"
+  }
+}

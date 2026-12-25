@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Станислав Зеленков · Веб-разработка и 3D</title>
+    <meta
+      name="description"
+      content="Портфолио Станислава Зеленкова. 3D-конструкторы кухонь и шкафов, веб-приложения на Angular и Java, учебные проекты."
+    />
+    <link rel="icon" href="assets/mark.svg" />
+
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="print.css" media="print" />
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="symbols">
+      <symbol id="up-right" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13" /></symbol>
+      <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v18m-7-7 7 7 7-7" /></symbol>
+      <symbol id="download" viewBox="0 0 24 24">
+        <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
+      </symbol>
+      <symbol id="code" viewBox="0 0 24 24"><path d="m6.5 6-5 6 5 6m11-12 5 6-5 6M14 3l-4 18" /></symbol>
+      <symbol id="moon" viewBox="0 0 24 24"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z" /></symbol>
+      <symbol id="sun" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="4" />
+        <path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2" />
+      </symbol>
+      <symbol id="expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5" /></symbol>
+      <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5" /></symbol>
+      <symbol id="orbit" viewBox="0 0 24 24">
+        <path
+          d="M4 16c-1.6-.9-2.5-2-2.5-3.5 0-3 4.7-5.5 10.5-5.5s10.5 2.5 10.5 5.5S17.8 18 12 18H8m3-3-3 3 3 3"
+        />
+      </symbol>
+      <symbol id="cupboard" viewBox="0 0 24 24">
+        <rect x="4" y="2" width="16" height="19" rx="1.5" />
+        <path d="M12 2v19M9 10v3m6-3v3M6 21v1m12-1v1" />
+      </symbol>
+      <symbol id="kitchen-icon" viewBox="0 0 24 24">
+        <path d="M2 12h20M3 12v9h18v-9M9 12v9m6-9v9M5 12V6a2 2 0 0 1 4 0M4 15h2m5 0h2m4 0h2M15 3h6v6h-6z" />
+      </symbol>
+      <symbol id="menu" viewBox="0 0 24 24"><path d="M2 8h20M2 16h20" /></symbol>
+      <symbol id="restore" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 1 2.64 6.36M3 5v7h7" /></symbol>
+    </svg>
+    <header class="wrap" id="top">
+      <a class="logo" href="#top" aria-label="Станислав Зеленков, в начало">SZ<span>.</span></a>
+      <nav id="navigation" aria-label="Навигация">
+        <a href="#about">Обо мне</a><a href="#projects">Проекты</a><a href="#stack">Технологии</a
+        ><a href="#experience">Опыт</a>
+      </nav>
+      <div class="actions">
+        <button id="theme" class="round" aria-label="Включить тёмную тему">
+          <svg><use href="#moon" /></svg>
+        </button>
+        <a class="btn contact" href="#contact"
+          >Связаться <svg><use href="#up-right" /></svg
+        ></a>
+        <button id="toggle" class="round" aria-label="Меню" aria-controls="navigation" aria-expanded="false">
+          <svg><use href="#menu" /></svg>
+        </button>
+      </div>
+    </header>
+    <main>
+      <section class="hero wrap" aria-label="Знакомство">
+        <div class="intro">
+          <div class="role">
+            <svg><use href="#code" /></svg> Fullstack-разработчик
+          </div>
+          <h1>Станислав <br />Зеленков<span>.</span></h1>
+          <p>
+            Создаю 3D-конструкторы мебели для браузера. Разрабатываю интерфейсы на Angular и серверную часть
+            на Java.
+          </p>
+          <div class="buttons">
+            <a class="btn primary" href="#projects"
+              >Проекты <svg><use href="#down" /></svg
+            ></a>
+            <a class="btn outline resume" href="assets/Stanislav-Zelenkov.pdf" download
+              >Резюме PDF <svg><use href="#download" /></svg
+            ></a>
+            <a
+              class="btn outline github"
+              aria-label="GitHub Станислава Зеленкова"
+              href="https://github.com/MaldorianR200"
+              target="_blank"
+              rel="noopener noreferrer"
+              ><img src="assets/github.svg" alt="" /><span>GitHub</span></a
+            >
+          </div>
+        </div>
+        <div id="home">
+          <div id="showroom" aria-label="3D-модели мебели" role="group">
+            <div class="stage">
+              <div class="grid"></div>
+              <div
+                id="model"
+                tabindex="0"
+                role="group"
+                aria-label="Кухня. Для поворота используйте стрелки или перетаскивание"
+              >
+                <img
+                  id="poster"
+                  width="1500"
+                  height="1200"
+                  src="assets/kitchen.webp"
+                  alt="Угловая кухня с островом, деревянными шкафами и двумя барными стульями"
+                  fetchpriority="high"
+                />
+                <canvas hidden aria-hidden="true"></canvas>
+              </div>
+              <i class="cross tl"></i><i class="cross tr"></i><i class="cross bl"></i><i class="cross br"></i>
+              <button class="round" id="reset" aria-label="Исходный ракурс" title="Исходный ракурс" hidden>
+                <svg><use href="#restore" /></svg>
+              </button>
+            </div>
+            <div class="toolbar">
+              <div class="switch" role="group" aria-label="Выбор модели">
+                <button data-scene="kitchen" aria-pressed="true">
+                  <svg><use href="#kitchen-icon" /></svg>Кухня
+                </button>
+                <button data-scene="wardrobe" aria-pressed="false">
+                  <svg><use href="#cupboard" /></svg>Шкаф
+                </button>
+              </div>
+              <button class="round" id="enlarge" title="Развернуть сцену" aria-label="Развернуть сцену">
+                <svg><use href="#expand" /></svg>
+              </button>
+            </div>
+            <div class="hint" aria-live="polite">
+              <svg><use href="#orbit" /></svg><span>Перетащите, чтобы повернуть</span>
+            </div>
+          </div>
+        </div>
+      </section>
+      <div class="tech wrap" aria-label="Основные технологии">
+        <a href="#stack"><img src="assets/webgl.svg" alt="" />WebGL</a>
+        <a href="#stack"><img src="assets/webgpu.svg" alt="" />WebGPU</a>
+        <a href="#stack"><img src="assets/threedotjs.svg" alt="" />Three.js</a>
+        <a href="#stack"><img src="assets/typescript.svg" alt="" />TypeScript</a>
+        <a href="#stack"><img src="assets/javascript.svg" alt="" />JavaScript</a>
+        <a href="#stack"><img src="assets/angular.svg" alt="" />Angular</a>
+        <a href="#stack"><img src="assets/openjdk.svg" alt="" />Java</a>
+      </div>
+      <section class="section wrap" id="projects">
+        <div class="section-head">
+          <h2>Избранные проекты<span>.</span></h2>
+          <div class="filters" role="group" aria-label="Фильтр проектов">
+            <button data-filter="all" aria-pressed="true">Все</button
+            ><button data-filter="3d" aria-pressed="false">3D</button
+            ><button data-filter="web" aria-pressed="false">Веб-приложения</button>
+          </div>
+        </div>
+        <div class="cards"></div>
+      </section>
+      <section id="about" class="section wrap">
+        <div class="portrait"><img src="assets/portrait.jpg" loading="lazy" alt="Станислав Зеленков" /></div>
+        <div>
+          <h2>Обо мне<span>.</span></h2>
+          <p>
+            В TPS я занимаюсь 3D-визуализацией на сайтах. Учусь в магистратуре ИТМО по программе
+            «Веб-технологии».
+          </p>
+          <p>
+            Для выпускной работы я выбрал 3D-конструктор корпусной мебели. Когда пользователь добавляет полку,
+            она появляется и в 3D-модели шкафа, и в списке деталей для производства.
+          </p>
+          <p>Ещё я увлекаюсь спортом и гитарой.</p>
+        </div>
+      </section>
+      <section class="section wrap details" id="stack">
+        <h2>Технологии<span>.</span></h2>
+        <div class="rows">
+          <article>
+            <h3>3D-графика</h3>
+            <p>
+              Работаю с WebGL, WebGPU и Three.js. В конструкторах мебели строю модели по размерам, настраиваю
+              материалы, освещение и управление камерой.
+            </p>
+          </article>
+          <article>
+            <h3>Интерфейсы</h3>
+            <p>
+              Пишу на TypeScript и JavaScript. На Angular разрабатываю редакторы, в которых план комнаты,
+              3D-сцена и панель параметров показывают один и тот же проект.
+            </p>
+          </article>
+          <article>
+            <h3>Сервер и данные</h3>
+            <p>
+              На Java и Spring Boot разрабатываю API для каталога, сохранения проектов и расчёта стоимости.
+              Использую PostgreSQL и Docker.
+            </p>
+          </article>
+        </div>
+      </section>
+      <section class="section wrap details" id="experience">
+        <div>
+          <h2>Опыт <br />и образование<span>.</span></h2>
+          <a class="btn outline resume" href="assets/Stanislav-Zelenkov.pdf" download
+            >Скачать резюме <svg><use href="#download" /></svg
+          ></a>
+        </div>
+        <div class="rows">
+          <article>
+            <small>Сейчас работаю</small>
+            <h3>
+              <a href="https://tpsimulation.ru/" target="_blank" rel="noopener noreferrer"
+                >TPS <svg><use href="#up-right" /></svg
+              ></a> · Fullstack-разработчик
+            </h3>
+            <p>Занимаюсь 3D-визуализацией на сайтах.</p>
+          </article>
+          <article>
+            <small>Магистратура · учусь сейчас</small>
+            <h3>Университет ИТМО</h3>
+            <p>Веб-технологии</p>
+          </article>
+          <article>
+            <small>Бакалавриат</small>
+            <h3>НГТУ им. Р. Е. Алексеева</h3>
+            <p>Информационно-телекоммуникационные системы и сети</p>
+          </article>
+        </div>
+      </section>
+    </main>
+    <footer id="contact">
+      <div class="wrap">
+        <h2>Обсудим проект<span>?</span></h2>
+        <div class="buttons">
+          <a class="btn primary" target="_blank" rel="noopener noreferrer" href="https://t.me/Sstanislavsky"
+            ><img src="assets/telegram.svg" alt="" />Написать в Telegram</a
+          >
+          <a
+            class="btn outline"
+            target="_blank"
+            rel="noopener noreferrer"
+            href="https://github.com/MaldorianR200"
+            >GitHub <svg><use href="#up-right" /></svg
+          ></a>
+          <a class="btn outline" target="_blank" rel="noopener noreferrer" href="https://vk.ru/stas_zelenkov"
+            >ВКонтакте <svg><use href="#up-right" /></svg
+          ></a>
+        </div>
+        <div class="bottom">Станислав Зеленков <a href="#top">Наверх ↑</a></div>
+      </div>
+    </footer>
+    <dialog id="case" aria-labelledby="case-title">
+      <button class="round close" aria-label="Закрыть">
+        <svg><use href="#close" /></svg>
+      </button>
+      <div id="content"></div>
+    </dialog>
+    <dialog id="large" aria-label="Просмотр модели">
+      <button class="round close" aria-label="Закрыть">
+        <svg><use href="#close" /></svg>
+      </button>
+    </dialog>
+  </body>
+</html>
