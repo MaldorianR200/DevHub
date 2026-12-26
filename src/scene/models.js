@@ -256,9 +256,8 @@ export function makeRoom(kind, settings, materials, lightweight = false) {
       }
       fit();
     }
-    if (linear && modules.tall) {
-      // Пенал с духовками стоит на одном из краёв прямой кухни.
-      fit([-2.436, 0, -1.754], [-1.696, 2.784, -1.095], modules.tall, 'tall');
+    function linearTower(id) {
+      fit([-2.436, 0, -1.754], [-1.696, 2.784, -1.095], modules[id], id);
       const x = -2.066;
       box(walnut, x, 1.423, -1.72, 0.74, 2.72, 0.055);
       for (const side of [-1, 1]) box(oak, x + side * 0.355, 1.423, -1.43, 0.028, 2.72, 0.584);
@@ -266,7 +265,7 @@ export function makeRoom(kind, settings, materials, lightweight = false) {
       for (const [y, height] of [[0.397, 0.622], [2.38, 0.778]])
         part('door', [x - 0.365, y, -1.103], -1.49, accent =>
           box(accent ?? facade ?? oak, x, y, -1.12, 0.732, height, 0.032));
-      if (modules.tall.variant === 'pantry') {
+      if (modules[id].variant === 'pantry') {
         for (const y of [1.12, 1.54]) box(oak, x, y, -1.43, 0.678, 0.03, 0.578);
         part('door', [x - 0.365, 1.35, -1.103], -1.49, accent => {
           box(accent ?? facade ?? oak, x, 1.35, -1.12, 0.732, 1.268, 0.032);
@@ -278,12 +277,16 @@ export function makeRoom(kind, settings, materials, lightweight = false) {
         box(steel, x, y + 0.16, -1.05, 0.604, 0.031, 0.05);
         box(0xadcfef, x, y + 0.24, -1.094, 0.078, 0.022, 0.017);
       }
-    } else if (!linear && !island) {
+    }
+    if (linear) {
+      for (const id of plan.towers) linearTower(id);
+    } else if (!island) {
       sideRun(-1);
       if (uShape) sideRun(1);
     } else if (island) {
       // Высокие дубовые пеналы со встроенной техникой.
       for (const [i, id] of rows.tall.ids.entries()) {
+        const style = modules[id].style;
         const z = -1.421 + i * 0.644;
         fit([-2.35, 0, z - 0.322], [-1.697, 2.79, z + 0.322], modules[id], id);
         // Торцевая панель заменяет крайнюю боковину. Между боковинами оставляем
@@ -308,7 +311,7 @@ export function makeRoom(kind, settings, materials, lightweight = false) {
             box(finish ?? facade ?? mat, -1.723, y, faceMid, 0.034, height, faceWidth);
             return;
           }
-          const paired = i >= 3 && y < 2;
+          const paired = style >= 3 && y < 2;
           for (const sign of paired ? [-1, 1] : [i === 2 ? -1 : 1]) {
             const center = paired ? faceMid + sign * faceWidth / 4 : faceMid;
             part('door', [-1.705, y, faceMid + sign * (faceWidth / 2 - 0.001)], -sign * 1.48, accent => {
@@ -317,7 +320,7 @@ export function makeRoom(kind, settings, materials, lightweight = false) {
             });
           }
         };
-        sideDoor(2.432, 0.682, i % 2 ? oak : birch);
+        sideDoor(2.432, 0.682, style % 2 ? oak : birch);
         if (modules[id].variant === 'ovens') {
           for (const y of [1.08, 1.657]) {
             box(black, -1.704, y, faceMid, 0.07, 0.567, faceWidth - 0.003);
@@ -330,7 +333,7 @@ export function makeRoom(kind, settings, materials, lightweight = false) {
           sideDoor(0.437, 0.69, oak);
           box(facade ?? oak, -1.718, 2.016, faceMid, 0.044, 0.126, faceWidth);
         } else {
-          sideDoor(1.088, 1.982, i === 1 ? birch : oak, true);
+          sideDoor(1.088, 1.982, style === 1 ? birch : oak, true);
         }
       }
     }
@@ -343,7 +346,7 @@ export function makeRoom(kind, settings, materials, lightweight = false) {
       settings.backsplash === 'graphite' ? dark : 0xede7df;
     box(backsplash, center, 1.414, -1.724, span, 1, 0.048);
     for (const id of rows.base.ids) lower(id);
-    for (const [i, id] of rows.upper.ids.entries()) {
+    for (const id of rows.upper.ids) {
       moduleId = id;
       const upper = modules[moduleId];
       const [a, bottom] = upper.min, [b, top, z] = upper.max;
@@ -360,7 +363,7 @@ export function makeRoom(kind, settings, materials, lightweight = false) {
           const jar = mid + side * (b - a) * 0.22;
           const jarH = side === 1 ? 0.21 : 0.16;
           const radius = Math.min(0.088, (b - a) * 0.17);
-          cyl((i + side) % 3 ? milk : dark, jar, level + 0.014 + jarH / 2, z - 0.16, radius, jarH);
+          cyl((upper.style + side) % 3 ? milk : dark, jar, level + 0.014 + jarH / 2, z - 0.16, radius, jarH);
           cyl(walnut, jar, level + 0.027 + jarH, z - 0.16, radius + 0.002, 0.026);
         }
       }
@@ -397,8 +400,9 @@ export function makeRoom(kind, settings, materials, lightweight = false) {
       cyl(oak, 1.809, 1.138, -1.24, 0.068, 0.034);
     }
     fit();
-    const bowlX = modules.block ? 0.65 : 0.04, bowlY = modules.block?.max[1] ?? 0.96;
-    const bowlZ = modules.block ? 0.6 : back + counterDepth * 0.6;
+    const block = modules[plan.blocks[0]];
+    const bowlX = block ? 0.65 : 0.04, bowlY = block?.max[1] ?? 0.96;
+    const bowlZ = block ? 0.6 : back + counterDepth * 0.6;
     if (plan.hasBowl) part('move', [bowlX, bowlY, bowlZ], 0, () => {
       cyl(black, bowlX, bowlY + 0.054, bowlZ, 0.112, 0.112, 0.215);
       for (let i = 0; i < 6; i++)
@@ -412,8 +416,8 @@ export function makeRoom(kind, settings, materials, lightweight = false) {
           0.064,
         );
     });
-    if (modules.block) {
-      fit([-1.298, 0, 0.1045], [1.372, 1.009, 1.2175], modules.block, 'block');
+    for (const id of plan.blocks) {
+      fit([-1.298, 0, 0.1045], [1.372, 1.009, 1.2175], modules[id], id);
       // Остров с реечным фасадом, каменной боковиной и двумя табуретами.
       box(walnut, 0.008, 0.47, 0.535, 2.46, 0.928, 0.799);
       for (let i = 0; i < 55; i++)
@@ -437,6 +441,8 @@ export function makeRoom(kind, settings, materials, lightweight = false) {
       }
       plant(-0.84, 1.01, 0.559, 0.531, 0x373434);
       fit();
+      if (plan.blocks.length > 1) fit([-1.298, 0, 0.1045], [1.372, 1, 1.2175],
+        { min: modules[id].min, max: [modules[id].max[0], 1, modules[id].max[2]] });
       const fixed = batches;
       batches = pendants;
       box(black, -0.02, 2.842, 0.479, 2.08, 0.04, 0.06);
@@ -447,8 +453,10 @@ export function makeRoom(kind, settings, materials, lightweight = false) {
         cyl(strip, x, 1.88, 0.479, 0.16, 0.009);
       }
       batches = fixed;
+      fit();
     }
-    if (!uShape && !linear) plant(1.979, 0, 0.287, 1.485, 0xe7dfd0);
+    if (!uShape && !linear && plan.blocks.every(id => modules[id].max[0] < 1.58))
+      plant(1.979, 0, 0.287, 1.485, 0xe7dfd0);
   } else {
     const walkIn = settings.layout === 'walkin';
     const wings = walkIn || settings.layout === 'corner';
@@ -472,8 +480,7 @@ export function makeRoom(kind, settings, materials, lightweight = false) {
       const inside = d - 0.08, front = d / 2 - 0.016;
       const ids = plan.rows[m.key].ids;
       const end = index === 0 || index === ids.length - 1;
-      const hinged = side ? (!walkIn && id === 'left2') :
-        !walkIn && (id === 'main3' || (!wings && id === 'main0'));
+      const { hinged, endFinish } = m;
       const sign = side || (index < ids.length / 2 ? -1 : 1);
       part('case', [0, 0, 0], 0, () => {
         box(walnut, 0, h / 2, -d / 2 + 0.012, w, h, 0.024);
@@ -490,10 +497,10 @@ export function makeRoom(kind, settings, materials, lightweight = false) {
         const travel = w + (!end && movable ? outer.width / 1000 : 0);
         const leaf = part(end && !movable ? 'panel' : 'door', [0, h / 2, z], sign * travel, accent => {
           for (const y of [0.06, h - 0.022]) box(black, 0, y, z, w, 0.044, 0.056);
-          box(accent ?? (end ? birch : facade), 0, h / 2 + 0.02, z, w - 0.004, h - 0.126, 0.028);
+          box(accent ?? (endFinish ? birch : facade), 0, h / 2 + 0.02, z, w - 0.004, h - 0.126, 0.028);
           for (const edge of [-1, 1])
             box(black, edge * (w / 2 - 0.014), h / 2 + 0.02, z, 0.024, h - 0.126, 0.046);
-          if (!end) for (const y of [0.23, 0.78])
+          if (!endFinish) for (const y of [0.23, 0.78])
             box(birch, 0, h * y, z + 0.015, w - 0.052, 0.02, 0.008);
         }, 'door-' + id);
         leaf.userData.slide = true;
@@ -542,7 +549,7 @@ export function makeRoom(kind, settings, materials, lightweight = false) {
         if (items[0].type === 'shelf') levels.unshift(0.088);
         for (const [i, y] of levels.entries()) {
           if ((levels[i + 1] ?? h - 0.04) - y < 0.28) continue;
-          if (levels.length === 1 || i === 2 || (end && !side)) {
+          if (levels.length === 1 || i === 2 || (endFinish && !side)) {
             box(0xd2c4b1, 0, y + 0.115, 0, w * 0.74, 0.23, inside * 0.82, 0.013);
             box(black, 0, y + 0.12, inside * 0.41, 0.13, 0.035, 0.01);
           } else for (let j = 0; j < 3; j++)

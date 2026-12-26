@@ -162,3 +162,106 @@ test('Тип сохраняется при вставке секции и раз
   while ((result = current.configure('right0', 'add', 'shelves'))) current = plan(result.data);
   assert.equal(current.configure('right0', 'add', 'rails'), null);
 });
+
+const dimensions = m => [(m.fields.width ?? m.fields.tower).value, m.fields.height.value, m.fields.depth.value];
+const contents = m => m.items.map(({ type, y, h }) => [type, y, h]);
+
+test('Копия сохраняет размеры, тип и отделку в каждом кухонном ряду', () => {
+  for (const layout of Object.keys(layouts.kitchen)) {
+    const initial = kitchenPlan({ layout, sizes: { length: 3800 } });
+    for (const m of Object.values(initial.modules)) {
+      if (!m.key) continue;
+      const accents = { ['door-' + m.id + '-0']: 'sage', ['drawer-' + m.id + '-2']: 'oak' };
+      const sizes = { length: 3800, [m.id]: { height: m.fields.height.min, depth: m.fields.depth.min } };
+      const p = kitchenPlan({ layout, sizes, accents });
+      const source = p.modules[m.id];
+      const copy = p.duplicate(m.id);
+      if (m.fixed) { assert.equal(copy, null); continue; }
+      assert.ok(copy, layout + ' ' + m.id);
+      const next = kitchenPlan({ layout, sizes: copy.data });
+      const target = next.modules[copy.selected];
+      assert.equal(target.index, m.index + 1);
+      assert.equal(target.variant, source.variant);
+      assert.equal(target.style, source.style);
+      assert.deepEqual(dimensions(target), dimensions(source));
+      assert.deepEqual(dimensions(next.modules[m.id]), dimensions(source));
+      assert.equal(sum(next.rows[m.key].widths), sum(p.rows[m.key].widths));
+      assert.equal(copy.accents['drawer-' + target.id + '-2'], 'oak');
+      assert.equal(copy.accents['door-' + target.id + '-0'], 'sage');
+      assert.equal(Object.keys(accents).length, 2);
+    }
+  }
+});
+
+test('Копия секции сохраняет перенесённый ящик и его отделку, детали независимы', () => {
+  const settings = { layout: 'straight', width: 3600, height: 2600, depth: 770 };
+  const plan = sections => wardrobePlan({ ...settings, sections });
+  const start = plan({ main0: { height: 2260, cross: 530 } });
+  const drawer = start.modules.main1.items[0];
+  const sections = start.update('main1', drawer, 'main0', 470);
+  const accents = { 'door-main0': 'sage', ['drawer-' + drawer.id]: 'walnut' };
+  const before = wardrobePlan({ ...settings, sections, accents });
+  const copy = before.duplicate('main0');
+  const next = plan(copy.data);
+  const m = next.modules[copy.selected];
+  assert.equal(m.hinged, true);
+  assert.deepEqual(dimensions(m), [900, 2260, 530]);
+  assert.deepEqual(contents(m), contents(before.modules.main0));
+  const ids = Object.values(next.modules).flatMap(unit => unit.items.map(i => i.id));
+  assert.equal(ids.length, new Set(ids).size);
+  assert.equal(copy.accents['door-' + m.id], 'sage');
+  const cloned = m.items.find(i => i.type === 'drawer');
+  assert.equal(copy.accents['drawer-' + cloned.id], 'walnut');
+  const removed = plan(next.update(m.id, cloned, null));
+  assert.deepEqual(removed.modules.main0.items, before.modules.main0.items);
+  assert.equal(removed.modules[m.id].items.length, m.items.length - 1);
+  assert.equal(sections.counter, undefined);
+});
+
+test('Копия типовой секции запоминает число ящиков и меняет тип независимо', () => {
+  for (const layout of Object.keys(layouts.wardrobe)) {
+    const settings = { layout, width: 3600, height: 2600, depth: 600, drawers: 4 };
+    const p = wardrobePlan(settings);
+    const copy = p.duplicate('main1');
+    const next = wardrobePlan({ ...settings, sections: copy.data, drawers: 2 });
+    const m = next.modules[copy.selected];
+    assert.deepEqual(contents(m), contents(p.modules.main1));
+    assert.equal(m.variant, 'combined');
+    const changed = wardrobePlan({ ...settings, sections: next.configure(m.id, 'replace', 'rails').data });
+    assert.deepEqual(changed.modules.main1.items, p.modules.main1.items);
+    assert.equal(changed.modules[m.id].variant, 'rails');
+  }
+});
+
+test('Пеналы и острова после копирования не пересекаются при изменении ширины кухни', () => {
+  for (const [layout, id, sizes] of [['linear', 'tall', { tall: { tower: 802, variant: 'pantry' } }],
+    ['island', 'block', { block: { width: 1650, depth: 920, height: 910 } }]]) {
+    const plan = sizes => kitchenPlan({ layout, sizes });
+    const source = plan(sizes);
+    const copy = source.duplicate(id);
+    const next = plan(copy.data);
+    const target = next.modules[copy.selected];
+    assert.deepEqual(dimensions(target), dimensions(source.modules[id]));
+    assert.equal(target.variant, source.modules[id].variant);
+    const small = plan(next.change(null, 'width', next.fields.width.min));
+    assert.ok(small.modules[id].max[0] <= small.modules[copy.selected].min[0]);
+    const removed = plan(small.arrangeSeparate(id, 'remove').data);
+    assert.ok(removed.modules[copy.selected]);
+    assert.equal(removed.modules[id], undefined);
+    const last = plan(removed.arrangeSeparate(copy.selected, 'remove').data);
+    assert.ok(plan(last.arrangeSeparate(null, 'restore').data).modules[copy.selected]);
+  }
+});
+
+test('Если места мало, копия не создаётся и исходный корпус не сужается', () => {
+  assert.equal(kitchenPlan({ layout: 'island' }).duplicate('block'), null);
+  assert.equal(kitchenPlan({ layout: 'lshape' }).duplicate('left0'), null);
+  const p = kitchenPlan({ layout: 'linear', sizes: { width: 3600 } });
+  assert.equal(p.duplicate('tall'), null);
+  assert.equal(p.duplicate('base0'), null);
+  const wardrobe = wardrobePlan({ layout: 'straight', width: 2400, height: 2200, depth: 660 });
+  const sections = wardrobe.change('main1', 'width', 1200);
+  const w = wardrobePlan({ layout: 'straight', width: 2400, height: 2200, depth: 660, sections });
+  assert.equal(w.duplicate('main1'), null);
+  assert.equal(w.modules.main1.width, 1200);
+});

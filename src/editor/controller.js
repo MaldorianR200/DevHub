@@ -227,7 +227,7 @@ function load() {
       loadFailed = false;
       syncHint();
       const script = document.createElement('script');
-      script.src = 'assets/js/viewer.js?v=10';
+      script.src = 'assets/js/viewer.js?v=11';
       script.onload = resolve;
       script.onerror = () => {
         script.remove();

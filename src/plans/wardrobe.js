@@ -18,6 +18,7 @@ export const wardrobeTypes = {
   combined: { label: 'Комбинированная', description: 'Ящики, штанга и полка' },
 };
 const variants = Object.keys(wardrobeTypes);
+const partId = (id, index, revision = 0) => id + '-v' + revision + '-' + index;
 
 function defaultVariant(id) {
   if (id === 'main1') return 'combined';
@@ -27,10 +28,10 @@ function defaultVariant(id) {
 
 // Пока пользователь не переместил отдельную деталь, пересчитываем раскладку
 // при каждой смене высоты. В истории достаточно сохранить тип секции.
-function initial(prefix, height, variant, count) {
+function initial(id, revision, height, variant, count) {
   const items = [];
   const add = (type, y, h = thickness[type]) =>
-    items.push({ id: prefix + '-' + items.length, type, y: Math.round(y), h });
+    items.push({ id: partId(id, items.length, revision), type, y: Math.round(y), h });
   const top = height * 0.805;
   function stack(n, step) {
     for (let i = 0; i < n; i++) add('drawer', bottom + (i + 0.5) * step, 2 * Math.floor(step / 2) - 12);
@@ -123,14 +124,17 @@ export function wardrobePlan(settings) {
       const turned = layout === 'walkin' && side !== 0 && index === run.ids.length - 1;
       const d = Math.min(custom.cross ?? depth, depth);
       const variant = custom.items ? 'custom' : custom.variant ?? defaultVariant(id);
-      const count = id === 'main1' ? settings.drawers ?? 3 : 3;
+      const count = id === 'main1' ? settings.drawers ?? 3 : custom.drawers ?? 3;
       const items = custom.items ? fitHeight(custom.items, h)
-        : initial(id + '-v' + (custom.revision ?? 0), h, variant, count);
+        : initial(id, custom.revision, h, variant, count);
       const label = wardrobeTypes[variant]?.label ?? 'Своё наполнение';
       const x = side ? side < 0 ? left : right - d : start;
       const z = side ? start : back;
       const [along, maxWidth] = run.range(index);
+      const end = index === 0 || index === run.ids.length - 1;
+      const hinged = layout !== 'walkin' && (side ? id === 'left2' : id === 'main3' || (!wings && id === 'main0'));
       modules[id] = {
+        hinged: custom.hinged ?? hinged, endFinish: custom.endFinish ?? end,
         id, key, side, turned, index, variant, variants, title: title + ' ' + (index + 1) + ' · ' + label,
         width: turned ? d : w, height: h, depth: turned ? w : d, items,
         min: [x / 1000, 0, z / 1000],
@@ -165,6 +169,34 @@ export function wardrobePlan(settings) {
     delete section.items;
     return { selected: id, data: { ...saved, [id]: section } };
   }
+  function duplicate(id) {
+    const m = modules[id];
+    if (!m) return null;
+    // Торец гардеробной остаётся развёрнутым ко входу. Его копия встаёт
+    // перед ним вдоль стены, поэтому занимает вдоль ряда свою ширину.
+    if (m.turned && (m.depth > depth || m.depth < 350)) return null;
+    const properties = {
+      variant: m.variant, height: m.height, cross: m.depth, hinged: m.hinged, endFinish: m.endFinish,
+    };
+    if (m.variant === 'combined') properties.drawers = m.items.filter(i => i.type === 'drawer').length;
+    const result = rows[m.key].arrange(id, 'duplicate', { width: m.width, before: m.turned }, properties);
+    if (!result) return null;
+    const { selected } = result;
+    result.data[id] = { ...saved[id], endFinish: m.endFinish };
+    // У перенесённых ящиков имена могут относиться к другой секции.
+    // Сопоставляем их по деталям, а не по префиксу исходного корпуса.
+    const accents = { ...settings.accents };
+    const door = accents['door-' + id];
+    if (door) accents['door-' + selected] = door;
+    const items = m.items.map((item, i) => {
+      const next = partId(selected, i);
+      const finish = accents['drawer-' + item.id];
+      if (finish) accents['drawer-' + next] = finish;
+      return { ...item, id: next };
+    });
+    if (m.variant === 'custom') result.data[selected].items = items;
+    return { ...result, accents };
+  }
   function change(id, key, value) {
     const m = modules[id];
     if (key === (m.turned ? 'depth' : 'width')) return rows[m.key].resize(m.index, value);
@@ -190,5 +222,5 @@ export function wardrobePlan(settings) {
   const minWidth = Math.max(2400, rows.main.required);
   const maxDepth = wings ? Math.min(800, 2710 - Math.max(rows.left.required, rows.right?.required ?? 0),
     depth + Math.floor((width - rows.main.required) / (layout === 'walkin' ? 2 : 1))) : 800;
-  return { overall, modules, rows, change, configure, update, create, minHeight, minWidth, maxDepth };
+  return { overall, modules, rows, change, configure, duplicate, update, create, minHeight, minWidth, maxDepth };
 }

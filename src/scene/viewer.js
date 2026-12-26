@@ -263,7 +263,7 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
     const dx = current[0] - start[0], dy = current[1] - start[1];
     if (!m.key) {
       const delta = Math.round(displacement(dx, dy));
-      if (id === 'tall') return Math.abs(delta) > 120 ? delta : null;
+      if (m.fields.tower) return Math.abs(delta) > 120 ? delta : null;
       const { value, min, max } = m.fields.center;
       return T.MathUtils.clamp(value + delta, min, max) - value;
     }
@@ -280,9 +280,9 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
   function drawDrop() {
     const { modules, overall } = model.userData.plan;
     const target = modules[framing.drop] ?? modules[framing.module];
-    const offset = framing.module === 'tall'
+    const offset = target.fields.tower
       ? (framing.drop > 0 ? overall.max[0] - target.max[0] : overall.min[0] - target.min[0])
-      : framing.module === 'block' ? framing.drop / 1000 : 0;
+      : target.fields.center ? framing.drop / 1000 : 0;
     const ctx = overlay.getContext('2d');
     ctx.save();
     ctx.resetTransform();

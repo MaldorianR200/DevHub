@@ -1,3 +1,4 @@
+import { islandPlan } from './islands.js';
 import { cabinetRows } from './rows.js';
 
 // Размеры в форме задаются в миллиметрах. При построении границ min и max переводим их в метры для Three.js.
@@ -42,7 +43,11 @@ export function kitchenPlan(settings) {
   const height = s.height ?? 2780;
   const depth = s.depth ?? 720;
   const length = linear ? depth : s.length ?? (island ? 3260 : 3280);
-  const tower = linear ? (s.noTower ? 0 : s.tower ?? 748) : 668;
+  // В прямой кухне пеналы могут стоять по обе стороны от рабочих рядов.
+  const order = s.towers ?? (s.towerRight ? ['run', 'tall'] : ['tall', 'run']);
+  const towers = linear && !s.noTower ? order.filter(id => id !== 'run') : [];
+  const towerWidth = id => s[id]?.tower ?? s.tower ?? 748;
+  const tower = linear ? towers.reduce((sum, id) => sum + towerWidth(id), 0) : 668;
   const left = (linear ? -7 : 33) - width / 2, right = left + width;
   const back = -1754, front = back + depth;
   const fields = {
@@ -72,13 +77,17 @@ export function kitchenPlan(settings) {
       const fixed = fixedEnd && i === run.ids.length - 1;
       const variant = fixed ? 'corner' : variantFor(key, id, s, island);
       const label = fixed ? 'Угловая вставка' : kitchenTypes[variant].label;
+      // Смешанная отделка пеналов и декор верхнего ряда зависят от позиции
+      // в исходном проекте. При копировании сохраняем их вместе с корпусом.
+      item.style = s[id]?.style ?? i;
       modules[id] = { id, title: title + ' ' + (i + 1) + ' · ' + label, key, index: i,
         variant, variants: optionsFor(key), fixed, onCounter: variant === 'sink' || variant === 'hob', ...item,
         fields: { width: field('Ширина', w, ...run.range(i)), ...item.fields } };
       pos += w;
     });
   }
-  const rowStart = linear && s.towerRight ? left : left + tower;
+  const rowStart = linear ? towers.reduce((x, id) =>
+    order.indexOf(id) < order.indexOf('run') ? x + towerWidth(id) : x, left) : left + tower;
   row('base', 'Тумба', 6, width - tower, rowStart, (x, w, custom) => {
     // Верх тумб всегда на одной высоте. Разницу в высоте корпусов компенсирует цоколь.
     const h = custom.height ?? 790;
@@ -95,14 +104,23 @@ export function kitchenPlan(settings) {
       height: field('Высота', h, 550, height - 1460), depth: field('Глубина', d, 320, 550),
     } };
   });
+  const islands = island ? islandPlan(s, left, right, tower) : null;
   if (linear) {
-    const h = Math.min(height, s.tall?.height ?? height);
-    const d = Math.min(depth, s.tall?.depth ?? depth - 50);
-    const variant = variantFor('tall', 'tall', s, island);
-    if (tower) modules.tall = { id: 'tall', title: kitchenTypes[variant].label,
-      variant, variants: optionsFor('tall'), ...bounds(s.towerRight ? right - tower : left, 0, back, tower, h, d),
-      fields: { tower: field('Ширина', tower, 600, 900),
-        height: field('Высота', h, 2100, height), depth: field('Глубина', d, 550, depth) } };
+    let x = left;
+    for (const id of s.noTower ? [] : order) {
+      if (id === 'run') { x += width - tower; continue; }
+      const w = towerWidth(id);
+      const h = Math.min(height, s[id]?.height ?? height);
+      const d = Math.min(depth, s[id]?.depth ?? depth - 50);
+      const variant = variantFor('tall', id, s, island);
+      const index = order.indexOf(id);
+      const label = kitchenTypes[variant].label;
+      modules[id] = { id, title: towers.length === 1 ? label : label + ' · ' + (towers.indexOf(id) + 1),
+        variant, variants: optionsFor('tall'), index, last: index === order.length - 1, ...bounds(x, 0, back, w, h, d),
+        fields: { tower: field('Ширина', w, 600, 900),
+          height: field('Высота', h, 2100, height), depth: field('Глубина', d, 550, depth) } };
+      x += w;
+    }
   } else if (island) {
     row('tall', 'Пенал', 5, length, back, (z, w, custom) => {
       const h = Math.min(custom.height ?? height, height), d = custom.depth ?? tower;
@@ -110,13 +128,16 @@ export function kitchenPlan(settings) {
         height: field('Высота', h, 2100, height), depth: field('Глубина', d, 580, tower),
       } };
     });
-    const w = clamp(s.block?.width ?? 2670, 1600, Math.min(3200, width - 2050));
-    const h = s.block?.height ?? 1010, d = s.block?.depth ?? 1110;
-    const center = clamp(s.center ?? 37 + (4760 - Math.min(4760, width)) / 4, left + tower + 360 + w / 2, right - 160 - w / 2);
-    if (!s.noBlock) modules.block = { id: 'block', title: 'Остров', ...bounds(center - w / 2, 0, 661 - d / 2, w, h, d),
-      fields: { center: field('Положение по ширине', Math.round(center - left), Math.ceil(tower + 360 + w / 2), Math.floor(width - 160 - w / 2)),
-        width: field('Ширина', w, 1600, Math.min(3200, width - 2050)),
-        height: field('Высота', h, 850, 1150), depth: field('Глубина', d, 850, 1300) } };
+    fields.width.min = Math.max(fields.width.min, islands.minWidth);
+    for (const [i, unit] of islands.units.entries()) {
+      const { id, w, center, min, max, maxWidth } = unit;
+      const h = s[id]?.height ?? 1010, d = s[id]?.depth ?? 1110;
+      modules[id] = { id, title: islands.units.length === 1 ? 'Остров' : 'Остров ' + (i + 1),
+        ...bounds(center - w / 2, 0, 661 - d / 2, w, h, d),
+        fields: { center: field('Положение по ширине', Math.round(center - left), Math.round(min - left), Math.round(max - left)),
+          width: field('Ширина', w, 1600, maxWidth),
+          height: field('Высота', h, 850, 1150), depth: field('Глубина', d, 850, 1300) } };
+    }
   } else {
     for (const side of uShape ? ['left', 'right'] : ['left']) {
       row(side, side === 'left' ? 'Левое крыло ·' : 'Правое крыло ·', 4, length - depth, front,
@@ -129,7 +150,8 @@ export function kitchenPlan(settings) {
         });
     }
   }
-  const block = modules.block;
+  const blocks = island ? islands.units.map(unit => unit.id) : [];
+  const block = modules[blocks[0]];
   const span = width - tower;
   const onCounter = x => rowStart + (x + 1679) * span / 4092;
   // Чаша остаётся в свободном промежутке, когда тумбы с техникой
@@ -174,8 +196,8 @@ export function kitchenPlan(settings) {
     const next = clamp(Math.round(value), f.min, f.max);
     // Поле показывает расстояние от левого края кухни до центра острова.
     // В настройках храним координату центра относительно начала сцены.
-    if (key === 'center') return { ...s, center: next + left };
-    if (!item || key === 'tower') return { ...s, [key]: next };
+    if (key === 'center') return { ...s, [id]: { ...s[id], center: next + left } };
+    if (!item) return { ...s, [key]: next };
     if (item.key && key === 'width') return rows[item.key].resize(item.index, next);
     return { ...s, [id]: { ...s[id], [key]: next } };
   }
@@ -184,7 +206,7 @@ export function kitchenPlan(settings) {
   const spanMin = Math.max(rows.base.required, rows.upper.required);
   fields.width.min = Math.max(fields.width.min, tower + spanMin);
   if (linear) {
-    if (tower) modules.tall.fields.tower.max = Math.min(900, width - spanMin);
+    for (const id of towers) modules[id].fields.tower.max = Math.min(900, width - tower - spanMin + towerWidth(id));
   } else if (island) fields.length.min = Math.max(fields.length.min, rows.tall.required);
   else {
     const wingMin = Math.max(rows.left.required, rows.right?.required ?? 0);
@@ -194,11 +216,73 @@ export function kitchenPlan(settings) {
   function configure(id, action, variant) {
     const m = modules[id];
     if (!m || !['add', 'replace'].includes(action) || !m.variants?.includes(variant)) return null;
-    if (id === 'tall') {
+    if (m.fields.tower) {
       if (action !== 'replace') return null;
-      return { selected: id, data: { ...s, tall: { ...s.tall, variant } } };
+      return { selected: id, data: { ...s, [id]: { ...s[id], variant } } };
     }
     return rows[m.key].arrange(id, action, null, { variant });
   }
-  return { fields, change, configure, modules, rows, overall, minShift, maxShift, hasBowl, spanMin };
+  function duplicate(id) {
+    const m = modules[id];
+    if (!m || m.fixed) return null;
+    if (m.fields.center) return islands.duplicate();
+    const properties = { ...s[id], variant: m.variant, style: m.style };
+    let result;
+    if (m.fields.tower) {
+      if (tower + towerWidth(id) + spanMin > width) return null;
+      const counter = (s.counter ?? 0) + 1;
+      const selected = 'tower-' + counter;
+      const next = order.slice();
+      next.splice(m.index + 1, 0, selected);
+      result = { selected, data: { ...s, counter, towers: next, [selected]: properties } };
+    } else {
+      result = rows[m.key].arrange(id, 'duplicate', { width: m.fields.width.value }, properties);
+      if (!result) return null;
+      result.data[id] = { ...s[id], style: m.style };
+    }
+    const accents = { ...settings.accents };
+    for (const [name, finish] of Object.entries(accents)) {
+      for (const type of ['door', 'drawer']) {
+        const prefix = type + '-' + id + '-';
+        if (name.startsWith(prefix)) accents[type + '-' + result.selected + '-' + name.slice(prefix.length)] = finish;
+      }
+    }
+    return { ...result, accents };
+  }
+
+  function arrangeSeparate(id, action, target) {
+    if (action === 'restore') {
+      const selected = s.noTower ? order.find(key => key !== 'run') : (s.blocks ?? ['block'])[0];
+      if (s.noTower && spanMin + towerWidth(selected) > width) return null;
+      return { selected, data: { ...s, noBlock: false, noTower: false } };
+    }
+    const m = modules[id];
+    const isIsland = !!m.fields.center;
+    if (action === 'remove') {
+      const ids = isIsland ? blocks : towers;
+      const data = { ...s };
+      if (ids.length === 1) {
+        data[isIsland ? 'noBlock' : 'noTower'] = true;
+        return { selected: rows.base.ids[0], data };
+      }
+      data[isIsland ? 'blocks' : 'towers'] = (isIsland ? blocks : order).filter(key => key !== id);
+      delete data[id];
+      return { selected: ids.find(key => key !== id), data };
+    }
+    if (isIsland) {
+      const center = m.fields.center;
+      const value = clamp(center.value + (action === 'step' ? 100 * target : target), center.min, center.max);
+      if (value === center.value) return null;
+      return { selected: id, data: change(id, 'center', value) };
+    }
+    // Перетаскивание показывает край кухни, стрелка сдвигает на одно место.
+    const dest = action === 'move' ? (target > 0 ? order.length - 1 : 0) : m.index + Math.sign(target);
+    if (!order[dest] || dest === m.index) return null;
+    const next = order.slice();
+    next.splice(dest, 0, ...next.splice(m.index, 1));
+    return { selected: id, data: { ...s, towers: next } };
+  }
+  return { fields, change, configure, duplicate, arrangeSeparate, towers, blocks, islandLimit: islands?.limit,
+    modules, rows, overall,
+    minShift, maxShift, hasBowl, spanMin };
 }

@@ -27,9 +27,13 @@ export function bindModules({ interact, edit, cancelRender, syncControls, notice
     $('#remove-unit').disabled = selected.fixed || (!!row && row.ids.length <= row.minCount);
     $('#add-unit').hidden = !row;
     $('#add-unit').textContent = kitchen ? '+ Модуль' : '+ Секция';
+    const duplicate = $('#duplicate-unit');
+    duplicate.hidden = !!selected.fixed || (selected.fields.center && plan.blocks.length > 1);
+    duplicate.title = kitchen ? 'Дублировать модуль' : 'Дублировать секцию';
+    duplicate.setAttribute('aria-label', duplicate.title);
     const center = selected.fields.center;
-    $('#unit-prev').disabled = row ? selected.fixed || selected.index === 0 : center ? center.value === center.min : !s.towerRight;
-    $('#unit-next').disabled = row ? selected.index >= row.ids.length - 1 - Number(row.fixedEnd) : center ? center.value === center.max : !!s.towerRight;
+    $('#unit-prev').disabled = row ? selected.fixed || selected.index === 0 : center ? center.value === center.min : selected.index === 0;
+    $('#unit-next').disabled = row ? selected.index >= row.ids.length - 1 - Number(row.fixedEnd) : center ? center.value === center.max : selected.last;
     $('#module-hint').textContent = !kitchen
       ? 'Перетащите корпус за заднюю стенку. Полки, ящики и штанги можно двигать отдельно.'
       : selected.fixed ? 'Угол занят стыком столешниц. Новый модуль встанет перед углом.'
@@ -41,50 +45,52 @@ export function bindModules({ interact, edit, cancelRender, syncControls, notice
     const plan = currentPlan(), m = plan.modules[origin];
     const options = state[session.kind];
     const key = session.kind === 'kitchen' ? 'sizes' : 'sections';
-    const s = options[key] ?? {};
     let selected = origin, data;
-    // Корпуса в ряду меняются местами. Остров движется вдоль столешницы,
-    // а отдельный пенал может стоять только на одном из двух краёв кухни.
+    let accents;
     if (configured) {
       ({ selected, data } = configured);
-    } else if (action === 'restore') {
-      if (s.noTower && plan.spanMin + (s.tower ?? 748) > plan.fields.width.value)
-        return notice('Для пенала не хватает места. Увеличьте ширину кухни.');
-      selected = s.noTower ? 'tall' : 'block';
-      data = { ...s, noBlock: false, noTower: false };
-    } else if (m?.key) {
-      const row = plan.rows[m.key];
-      if (action === 'step') target = row.ids[m.index + target];
-      const result = row.arrange(origin, action, target);
+    } else if (action === 'duplicate') {
+      const result = plan.duplicate(origin);
       if (!result) {
-        if (action === 'add') notice('В ряду не хватает места для ещё одного корпуса');
+        if (m.fields.center) return notice(plan.islandLimit < m.fields.width.min
+          ? 'Для двух островов не хватает места. Увеличьте ширину кухни.'
+          : 'Для копии не хватает места. Уменьшите ширину острова до ' + plan.islandLimit + ' мм.');
+        return notice('Для копии не хватает места. Уменьшите ширину или освободите место в ряду.');
+      }
+      ({ selected, data, accents } = result);
+    } else if (action === 'restore' || !m?.key) {
+      const result = plan.arrangeSeparate(origin, action, target);
+      if (!result) {
+        if (action === 'restore') notice('Для пенала не хватает места. Увеличьте ширину кухни.');
         return;
       }
       ({ selected, data } = result);
-    } else if (action === 'remove') {
-      data = { ...s, [origin === 'tall' ? 'noTower' : 'noBlock']: true };
-      selected = plan.rows.base.ids[0];
-    } else if (origin === 'block') {
-      const center = m.fields.center;
-      data = plan.change('block', 'center', center.value + (action === 'step' ? 100 * target : target));
-      if (Math.round(data.center - plan.overall.min[0] * 1000) === center.value) return;
-    } else if (origin === 'tall') {
-      if ((target > 0) === !!s.towerRight) return;
-      data = { ...s, towerRight: target > 0 };
-    } else return;
+    } else {
+      const row = plan.rows[m.key];
+      if (action === 'step') target = row.ids[m.index + target];
+      const result = row.arrange(origin, action, target);
+      if (!result) return;
+      ({ selected, data } = result);
+    }
     cancelRender();
     remember();
     options[key] = data;
+    if (accents) options.accents = accents;
     framing.module = selected;
     framing.item = null;
     if (session.kind === 'kitchen') {
       const next = currentPlan();
-      if (origin === 'block' && selected === 'block') {
-        options.shift += next.modules.block.fields.center.value - m.fields.center.value;
+      const first = plan.blocks[0];
+      if (first && next.blocks[0] === first) {
+        options.shift += next.modules[first].fields.center.value - plan.modules[first].fields.center.value;
       }
       options.shift = Math.max(next.minShift, Math.min(next.maxShift, options.shift));
     }
     session.viewer.rebuild();
+    if (action === 'duplicate') {
+      if (m.turned) faceSection(selected);
+      notice(session.kind === 'kitchen' ? 'Модуль скопирован' : 'Секция скопирована');
+    }
     syncControls();
   }
   $('#restore-unit').onclick = () => arrange('restore');
@@ -94,6 +100,7 @@ export function bindModules({ interact, edit, cancelRender, syncControls, notice
   }
   $('#add-unit').onclick = () => choose('add');
   $('#change-unit').onclick = () => choose('replace');
+  $('#duplicate-unit').onclick = () => arrange('duplicate');
   $('#remove-unit').onclick = () => arrange('remove');
   $('#unit-prev').onclick = () => arrange('step', -1);
   $('#unit-next').onclick = () => arrange('step', 1);
@@ -272,7 +279,7 @@ export function bindModules({ interact, edit, cancelRender, syncControls, notice
     }
     $('#size-note').textContent = session.kind === 'wardrobe'
       ? 'Длина ряда сохраняется. Соседние секции подстраиваются автоматически.'
-      : selected && id !== 'block'
+      : selected && !selected.fields.center
       ? 'При изменении ширины соседние модули подстраиваются под длину ряда.'
       : 'Введите размер в миллиметрах или передвиньте ползунок.';
   }
