@@ -25,7 +25,7 @@ function distribute(total, widths, minimum, locked, limit) {
 // Копируем оба массива перед изменением, иначе перестановка затронет сохранённые шаги истории.
 export function cabinetRows(saved, maxWidth) {
   const rows = {};
-  function define(key, count, total, limits, minCount = 1) {
+  function define(key, count, total, limits, minCount = 1, fixedEnd = false) {
     const ids = saved.order?.[key] ?? Array.from({ length: count }, (_, i) => key + i);
     const n = ids.length, minimum = limits(ids);
     // Когда в ряду осталось мало корпусов, обычного предела ширины может не хватить.
@@ -45,16 +45,21 @@ export function cabinetRows(saved, maxWidth) {
       next[i] = value;
       return { ...saved, [key]: distribute(total, next, minimum, i, limit) };
     }
-    function arrange(id, action, target) {
+    function arrange(id, action, target, properties) {
       const index = ids.indexOf(id);
+      if (index < 0 || (fixedEnd && index === n - 1 && action !== 'add')) return null;
       const order = ids.slice(), sizes = widths.slice();
       const data = { ...saved };
       let selected = id;
       if (action === 'add') {
         data.counter = (saved.counter ?? 0) + 1;
         selected = key + '-' + data.counter;
-        order.splice(index + 1, 0, selected);
-        sizes.splice(index + 1, 0, Math.round(total / (n + 1)));
+        const at = Math.min(index + 1, fixedEnd ? n - 1 : n);
+        order.splice(at, 0, selected);
+        sizes.splice(at, 0, Math.round(total / (n + 1)));
+        if (properties) data[selected] = properties;
+      } else if (action === 'replace') {
+        data[id] = { ...saved[id], ...properties };
       } else if (action === 'remove') {
         if (n <= minCount) return null;
         order.splice(index, 1);
@@ -63,20 +68,20 @@ export function cabinetRows(saved, maxWidth) {
         selected = order[Math.min(index, order.length - 1)];
       } else {
         const dest = ids.indexOf(target);
-        if (dest < 0 || dest === index) return null;
+        if (dest < 0 || dest === index || (fixedEnd && dest === n - 1)) return null;
         order.splice(dest, 0, ...order.splice(index, 1));
         sizes.splice(dest, 0, ...sizes.splice(index, 1));
       }
       // Для угловых корпусов ограничение зависит от места в ряду. Проверяем
       // новый порядок до записи, чтобы не сохранить заведомо тесную расстановку.
-      const mins = limits(order);
+      const mins = limits(order, data);
       if (sum(mins) > total) return null;
       const cap = capacity(order.length);
       data.order = { ...saved.order, [key]: order };
       data[key] = distribute(total, sizes.map(v => Math.min(v, cap)), mins, -1, cap);
       return { data, selected };
     }
-    return rows[key] = { ids, widths, required, range, resize, arrange, minCount };
+    return rows[key] = { ids, widths, required, range, resize, arrange, minCount, fixedEnd };
   }
   return { define, rows };
 }

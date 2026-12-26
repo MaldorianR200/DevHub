@@ -8,6 +8,7 @@ const { checkEditor } = require('./editor.cjs');
 const { checkDimensions } = require('./dimensions.cjs');
 const { checkSections } = require('./sections.cjs');
 const { checkRows } = require('./rows.cjs');
+const { checkTypes } = require('./types.cjs');
 async function checkFurniture(page, scene) {
   await page.waitForSelector('canvas:visible');
   const image = () => page.evaluate(() => document.querySelector('canvas').toDataURL('image/jpeg', 0.4));
@@ -290,6 +291,8 @@ async function checkKitchens(page, choose) {
     await checkSections(browser, undefined, true);
     await checkRows(browser);
     await checkRows(browser, undefined, true);
+    await checkTypes(browser);
+    await checkTypes(browser, undefined, true);
     const fallback = await browser.newPage();
     await fallback.addInitScript(() => {
       const original = HTMLCanvasElement.prototype.getContext;

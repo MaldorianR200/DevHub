@@ -51,6 +51,9 @@ async function checkRows(browser, url = pathToFileURL('index.html').href, mobile
     await choose(after);
     const original = await ids(key);
     await press('#add-unit');
+    if (await page.isVisible('#type-picker')) {
+      await press('#type-grid button:enabled >> nth=0');
+    }
     const id = await selected();
     const index = original.indexOf(after) + 1;
     assert.equal((await ids(key))[index], id);

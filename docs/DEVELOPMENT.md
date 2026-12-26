@@ -11,6 +11,7 @@
 | Разобраться, как открывается модель | [Точка входа](../src/main.js) и [контроллер редактора](../src/editor/controller.js) |
 | Настроить начальные параметры, отмену и повтор | [session.js](../src/editor/session.js) и [history.js](../src/editor/history.js) |
 | Изменить панель размеров и наполнение секций | [modules.js](../src/editor/modules.js) |
+| Добавить тип кухонного модуля | [План и ограничения размеров](../src/plans/kitchen.js), [меню типов](../src/editor/kitchen-types.js), [геометрия тумб](../src/scene/lower-cabinet.js) |
 | Настроить масштаб, поворот или перетаскивание | [camera.js](../src/editor/camera.js) и [gestures.js](../src/editor/gestures.js) |
 | Изменить правила расстановки мебели | [Ряды](../src/plans/rows.js), [кухня](../src/plans/kitchen.js), [шкаф](../src/plans/wardrobe.js) |
 | Изменить геометрию или отделку | [models.js](../src/scene/models.js) и [textures.js](../src/scene/textures.js) |

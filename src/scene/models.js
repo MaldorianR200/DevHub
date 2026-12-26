@@ -1,3 +1,4 @@
+import { lowerCabinet } from './lower-cabinet.js';
 import { createTextures } from './textures.js';
 import { wardrobePlan } from '../plans/wardrobe.js';
 import * as T from 'three';
@@ -135,6 +136,16 @@ export function makeRoom(kind, settings, materials, lightweight = false) {
     room.add(group);
     return group;
   }
+  function orient(first, angle, x, z) {
+    const axis = new T.Vector3(0, 1, 0);
+    for (const group of room.children.slice(first)) {
+      group.rotation.set(0, angle, 0, 'YXZ');
+      group.position.applyAxisAngle(axis, angle);
+      group.position.x += x;
+      group.position.z += z;
+      Object.assign(group.userData, { angle, origin: group.position.toArray() });
+    }
+  }
   function drawer(mat, x, y, front, w, h, depth, handle = false, name) {
     return part('drawer', [x, y, front], depth * 0.82, accent => {
       box(accent ?? mat, x, y, front, w, h, 0.03);
@@ -181,43 +192,35 @@ export function makeRoom(kind, settings, materials, lightweight = false) {
       0.13, height + 0.08, end - back);
 
     // Боковой ряд начинается у переднего края столешницы вдоль задней стены.
+    // Строим все тумбы в одной системе координат. Поворачиваем корпус,
+    // фасады и направляющие вместе, чтобы ящики выходили в проход.
+    function lower(id) {
+      const m = modules[id];
+      const side = m.key === 'left' ? -1 : m.key === 'right' ? 1 : 0;
+      const angle = -side * Math.PI / 2;
+      const start = room.children.length;
+      moduleId = id;
+      const counter = side === -1 ? first - left : side ? 0.71 : counterDepth;
+      part('case', [0, 0, 0], 0, () => lowerCabinet(m, counter, {
+        box, cyl, tube, drawer, part, facade: facade ?? dark, black, birch, steel, chalk,
+        ring: (x, y, z, r) => add(new T.TorusGeometry(r, 0.003, 5, 36), steel, x, y, z, Math.PI / 2),
+      }));
+      const x = side ? (side < 0 ? m.max[0] : m.min[0]) : (m.min[0] + m.max[0]) / 2;
+      const z = side ? (m.min[2] + m.max[2]) / 2 : m.max[2];
+      orient(start, angle, x, z);
+      fit();
+    }
     function sideRun(side) {
       const key = side < 0 ? 'left' : 'right';
       const xStart = side < 0 ? left : right - 0.71;
       const run = { min: [xStart, 0, front], max: [side < 0 ? first : right, 0.88, end] };
       const x0 = side < 0 ? -2.346 : 1.716, x1 = side < 0 ? -1.702 : 2.432;
       const fitRun = () => fit([x0, 0, -1.034], [x1, 0.88, 1.526], run);
-      const x = side * 2.02, face = side * 1.723;
-      const z0 = -1.034, step = 0.64;
       const start = side < 0 ? back : front;
       box(worktop, (run.min[0] + run.max[0]) / 2, 0.92, (start + end) / 2,
         run.max[0] - run.min[0], 0.08, end - start, 0.009);
-      for (const [i, id] of rows[key].ids.entries()) {
-        const z = z0 + (i + 0.5) * step;
-        const item = modules[id], { min, max } = item;
-        fit();
-        box(dark, (min[0] + max[0]) / 2, min[1] / 2, (min[2] + max[2]) / 2,
-          max[0] - min[0] - 0.12, min[1], max[2] - min[2]);
-        fit([x0, 0.09, z - step / 2], [x1, 0.88, z + step / 2], item, id);
-        box(oak, side * 2.313, 0.48, z, 0.05, 0.8, step);
-        for (const sign of [-1, 1])
-          box(facade ?? dark, x, 0.48, z + sign * 0.314, 0.55, 0.804, 0.012);
-        if (id === 'left2') {
-          box(black, face, 0.48, z, 0.054, 0.78, 0.63);
-          box(0x15161a, face + 0.03, 0.441, z, 0.018, 0.48, 0.54);
-          box(steel, face + 0.06, 0.735, z, 0.04, 0.028, 0.536);
-          box(0xadcfef, face + 0.034, 0.811, z, 0.01, 0.024, 0.08);
-          continue;
-        }
-        for (const y of [0.108, 0.477]) {
-          box(birch, x, y, z, 0.54, 0.024, step - 0.028);
-          for (let j = 0; j < 4; j++) cyl(chalk, x, y + 0.035 + j * 0.027, z, 0.151, 0.025, 0.174);
-        }
-        const door = accent => box(accent ?? facade ?? dark, face, 0.482, z, 0.034, 0.774, step - 0.009);
-        // Угловая вставка оставляет место для выдвижения ящиков заднего ряда.
-        if (i === 0) door(finishes[settings.accents?.['door-' + id + '-0']]);
-        else part('door', [face - side * 0.017, 0.482, z + 0.315], side * 1.47, door);
-      }
+      for (const id of rows[key].ids) lower(id);
+      const clear = rows[key].ids.every(id => !modules[id].onCounter);
       if (side < 0) {
         fit();
         box(dark, (left + first) / 2, 0.44, (back + front) / 2, first - left, 0.88, counterDepth);
@@ -232,6 +235,7 @@ export function makeRoom(kind, settings, materials, lightweight = false) {
           }
         }
         plant(-2.17, 2.07, 0.89, 0.67);
+        if (!clear) { fit(); return; }
         plant(-2.05, 0.958, 1.1, 0.64, dark);
         box(walnut, -2.3, 1.17, 0.12, 0.042, 0.427, 0.34, 0.02);
         cyl(birch, -2.249, 1.12, 0.25, 0.167, 0.047, 0.167, 0, Math.PI / 2);
@@ -246,6 +250,7 @@ export function makeRoom(kind, settings, materials, lightweight = false) {
           cyl(strip, 2.067, 1.836, z, 0.148, 0.012);
         }
         batches = fixed;
+        if (!clear) { fit(); return; }
         cyl(oak, 2.06, 0.985, 0.84, 0.24, 0.05);
         for (const z of [0.74, 0.94]) cyl(chalk, 2.066, 1.085, z, 0.07, 0.15);
       }
@@ -261,7 +266,13 @@ export function makeRoom(kind, settings, materials, lightweight = false) {
       for (const [y, height] of [[0.397, 0.622], [2.38, 0.778]])
         part('door', [x - 0.365, y, -1.103], -1.49, accent =>
           box(accent ?? facade ?? oak, x, y, -1.12, 0.732, height, 0.032));
-      for (const y of [1.034, 1.657]) {
+      if (modules.tall.variant === 'pantry') {
+        for (const y of [1.12, 1.54]) box(oak, x, y, -1.43, 0.678, 0.03, 0.578);
+        part('door', [x - 0.365, 1.35, -1.103], -1.49, accent => {
+          box(accent ?? facade ?? oak, x, 1.35, -1.12, 0.732, 1.268, 0.032);
+          box(black, x + 0.305, 1.35, -1.09, 0.018, 0.46, 0.03);
+        });
+      } else for (const y of [1.034, 1.657]) {
         box(black, x, y, -1.126, 0.736, 0.613, 0.051);
         box(0x131418, x, y - 0.039, -1.095, 0.648, 0.386, 0.016);
         box(steel, x, y + 0.16, -1.05, 0.604, 0.031, 0.05);
@@ -307,7 +318,7 @@ export function makeRoom(kind, settings, materials, lightweight = false) {
           }
         };
         sideDoor(2.432, 0.682, i % 2 ? oak : birch);
-        if (id === 'tall3') {
+        if (modules[id].variant === 'ovens') {
           for (const y of [1.08, 1.657]) {
             box(black, -1.704, y, faceMid, 0.07, 0.567, faceWidth - 0.003);
             box(0x141619, -1.663, y - 0.046, z, 0.016, 0.355, 0.527);
@@ -331,25 +342,7 @@ export function makeRoom(kind, settings, materials, lightweight = false) {
     const backsplash = settings.backsplash === 'match' ? worktop :
       settings.backsplash === 'graphite' ? dark : 0xede7df;
     box(backsplash, center, 1.414, -1.724, span, 1, 0.048);
-    for (const [i, id] of rows.base.ids.entries()) {
-      moduleId = id;
-      const base = modules[moduleId];
-      const [x0, plinth] = base.min, [x1, , face] = base.max;
-      const x = (x0 + x1) / 2, w = x1 - x0, d = face - back;
-      const h = 0.88 - plinth;
-      box(black, x, plinth / 2, back + d * 0.46, w, plinth, d * 0.9);
-      box(black, x, plinth + h / 2, back + 0.012, w, h, 0.024);
-      for (const edge of [x0 + 0.008, x1 - 0.008])
-        box(black, edge, plinth + h / 2, back + (d - 0.035) / 2, 0.016, h, d - 0.035);
-      if (uShape && i === rows.base.ids.length - 1) box(facade ?? dark, x, plinth + h / 2, face - 0.015, w - 0.008, h - 0.01, 0.03);
-      else {
-        let bottom = plinth;
-        for (const ratio of [0.42, 0.38, 0.2]) {
-          drawer(facade ?? dark, x, bottom + h * ratio / 2, face - 0.015, w - 0.008, h * ratio - 0.01, d - 0.14);
-          bottom += h * ratio;
-        }
-      }
-    }
+    for (const id of rows.base.ids) lower(id);
     for (const [i, id] of rows.upper.ids.entries()) {
       moduleId = id;
       const upper = modules[moduleId];
@@ -372,18 +365,25 @@ export function makeRoom(kind, settings, materials, lightweight = false) {
         }
       }
       box(strip, mid, bottom - 0.005, z - 0.08, b - a - 0.02, 0.009, 0.022);
-      part('door', [a + 0.005, y, z], -1.49, accent =>
-        box(accent ?? facade ?? chalk, mid, y, z - 0.017, b - a - 0.008, top - bottom - 0.006, 0.034));
+      if (upper.variant !== 'open') {
+        const paired = upper.variant === 'double';
+        for (const sign of paired ? [-1, 1] : [-1]) {
+          const width = (b - a) / (paired ? 2 : 1);
+          const cx = paired ? mid + sign * width / 2 : mid;
+          part('door', [cx + sign * (width / 2 - 0.005), y, z], sign * 1.49, accent =>
+            box(accent ?? facade ?? chalk, cx, y, z - 0.017, width - 0.008, top - bottom - 0.006, 0.034));
+        }
+      }
     }
     fit([-1.679, 0, -1.754], [2.413, 1, -1.034], {
       min: [first, 0, back], max: [counterEnd, 1, front],
     });
-    const hob = island ? -0.36 : -1.065;
-    box(0x191b1e, hob, 0.964, -1.385, 0.777, 0.021, 0.488);
-    for (const x of [hob - 0.19, hob + 0.18])
-      for (const z of [-1.49, -1.276])
-        add(new T.TorusGeometry(0.088, 0.003, 5, 36), steel, x, 0.976, z, Math.PI / 2);
-    if (island) {
+    const vacant = (a, b) => rows.base.ids.every(id => {
+      const m = modules[id];
+      return !m.onCounter || m.max[0] <= first + (a + 1.679) * span / 4.092 ||
+        m.min[0] >= first + (b + 1.679) * span / 4.092;
+    });
+    if (island && vacant(-1.5, -0.96)) {
       box(walnut, -1.29, 1.166, -1.64, 0.31, 0.426, 0.038, 0.018, 0.15);
       cyl(birch, -1.065, 1.122, -1.57, 0.176, 0.043, 0.176, Math.PI / 2);
       for (const x of [-1.19, -1.04]) {
@@ -391,26 +391,15 @@ export function makeRoom(kind, settings, materials, lightweight = false) {
         cyl(oak, x, 1.222, -1.29, 0.024, 0.05);
       }
     }
-    box(steel, 1.108, 0.96, -1.39, 0.66, 0.017, 0.405);
-    box(dark, 1.108, 0.969, -1.39, 0.605, 0.012, 0.359);
-    tube(
-      black,
-      [
-        [1.11, 0.95, -1.632],
-        [1.11, 1.241, -1.632],
-        [1.11, 1.324, -1.55],
-        [1.11, 1.322, -1.432],
-        [1.11, 1.222, -1.416],
-      ],
-      0.019,
-    );
-    plant(2.06, 0.958, -1.428, 0.54);
-    cyl(chalk, 1.809, 1.041, -1.24, 0.066, 0.16);
-    cyl(oak, 1.809, 1.138, -1.24, 0.068, 0.034);
+    if (vacant(1.735, 2.19)) {
+      plant(2.06, 0.958, -1.428, 0.54);
+      cyl(chalk, 1.809, 1.041, -1.24, 0.066, 0.16);
+      cyl(oak, 1.809, 1.138, -1.24, 0.068, 0.034);
+    }
     fit();
     const bowlX = modules.block ? 0.65 : 0.04, bowlY = modules.block?.max[1] ?? 0.96;
     const bowlZ = modules.block ? 0.6 : back + counterDepth * 0.6;
-    part('move', [bowlX, bowlY, bowlZ], 0, () => {
+    if (plan.hasBowl) part('move', [bowlX, bowlY, bowlZ], 0, () => {
       cyl(black, bowlX, bowlY + 0.054, bowlZ, 0.112, 0.112, 0.215);
       for (let i = 0; i < 6; i++)
         oval(
@@ -557,13 +546,7 @@ export function makeRoom(kind, settings, materials, lightweight = false) {
         }
       });
       const angle = m.turned ? 0 : -side * Math.PI / 2;
-      for (const group of room.children.slice(first)) {
-        group.rotation.y = angle;
-        group.position.applyAxisAngle(new T.Vector3(0, 1, 0), angle);
-        group.position.x += (min[0] + max[0]) / 2;
-        group.position.z += (min[2] + max[2]) / 2;
-        Object.assign(group.userData, { angle, origin: group.position.toArray() });
-      }
+      orient(first, angle, (min[0] + max[0]) / 2, (min[2] + max[2]) / 2);
     }
     moduleId = null;
     if (!wings) plant(1.93, 0, -0.389, 1.45, 0xe7dfd0);

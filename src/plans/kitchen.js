@@ -4,6 +4,35 @@ import { cabinetRows } from './rows.js';
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 const field = (label, value, min, max) => ({ label, value, min, max });
 
+// Тип хранится у корпуса и переезжает с ним. Старые планы без явного
+// выбора получают ту же расстановку техники, что и исходная кухня.
+const floorTypes = ['drawers', 'shelves', 'open', 'sink', 'hob', 'oven', 'dishwasher'];
+export const kitchenTypes = {
+  drawers: { label: 'С ящиками', min: 400 },
+  shelves: { label: 'С полками', min: 400 },
+  open: { label: 'Открытые полки', min: 400 },
+  sink: { label: 'Под мойку', min: 500 },
+  hob: { label: 'Варочная панель', min: 600 },
+  oven: { label: 'Под духовку', min: 600 },
+  dishwasher: { label: 'Посудомойка', min: 450 },
+  double: { label: 'Две дверцы', min: 500 },
+  pantry: { label: 'Пенал с полками', min: 400 },
+  ovens: { label: 'Пенал с духовками', min: 600 },
+};
+const optionsFor = key => key === 'upper' ? ['shelves', 'double', 'open']
+  : key === 'tall' ? ['pantry', 'ovens'] : floorTypes;
+
+function variantFor(key, id, data, island) {
+  if (data[id]?.variant) return data[id].variant;
+  if (key === 'tall') return id === 'tall3' || id === 'tall' ? 'ovens' : 'pantry';
+  if (key === 'base') {
+    if (id === 'base4') return 'sink';
+    if (id === (island ? 'base1' : 'base0')) return 'hob';
+    return 'drawers';
+  }
+  return id === 'left2' ? 'oven' : 'shelves';
+}
+
 export function kitchenPlan(settings) {
   const s = settings.sizes ?? {};
   const linear = settings.layout === 'linear';
@@ -30,17 +59,21 @@ export function kitchenPlan(settings) {
   // Для каждого ряда start задаёт начало вдоль стены. Функция build
   // переводит пройденное расстояние в координаты X или Z конкретного ряда.
   function row(key, title, n, total, start, build) {
-    const run = define(key, n, total, ids => ids.map((id, i) => {
-      if (uShape && key === 'base' && i === ids.length - 1) return 710;
-      if (id === 'left2' || id === 'tall3') return 600;
-      return key === 'tall' && i < 2 ? 440 : 400;
-    }));
+    const fixedEnd = uShape && key === 'base';
+    const run = define(key, n, total, (ids, data = s) => ids.map((id, i) => {
+      if (fixedEnd && i === ids.length - 1) return 710;
+      const variant = variantFor(key, id, data, island);
+      return Math.max(kitchenTypes[variant].min, key === 'tall' && i < 2 ? 440 : 0);
+    }), fixedEnd ? 2 : 1, fixedEnd);
     let pos = start;
     run.widths.forEach((w, i) => {
       const id = run.ids[i];
       const item = build(pos, w, s[id] ?? {});
-      const label = id === 'left2' || id === 'tall3' ? ' · духовка' : '';
-      modules[id] = { id, title: title + ' ' + (i + 1) + label, key, index: i, ...item,
+      const fixed = fixedEnd && i === run.ids.length - 1;
+      const variant = fixed ? 'corner' : variantFor(key, id, s, island);
+      const label = fixed ? 'Угловая вставка' : kitchenTypes[variant].label;
+      modules[id] = { id, title: title + ' ' + (i + 1) + ' · ' + label, key, index: i,
+        variant, variants: optionsFor(key), fixed, onCounter: variant === 'sink' || variant === 'hob', ...item,
         fields: { width: field('Ширина', w, ...run.range(i)), ...item.fields } };
       pos += w;
     });
@@ -65,7 +98,9 @@ export function kitchenPlan(settings) {
   if (linear) {
     const h = Math.min(height, s.tall?.height ?? height);
     const d = Math.min(depth, s.tall?.depth ?? depth - 50);
-    if (tower) modules.tall = { id: 'tall', title: 'Пенал с духовками', ...bounds(s.towerRight ? right - tower : left, 0, back, tower, h, d),
+    const variant = variantFor('tall', 'tall', s, island);
+    if (tower) modules.tall = { id: 'tall', title: kitchenTypes[variant].label,
+      variant, variants: optionsFor('tall'), ...bounds(s.towerRight ? right - tower : left, 0, back, tower, h, d),
       fields: { tower: field('Ширина', tower, 600, 900),
         height: field('Высота', h, 2100, height), depth: field('Глубина', d, 550, depth) } };
   } else if (island) {
@@ -97,12 +132,39 @@ export function kitchenPlan(settings) {
   const block = modules.block;
   const span = width - tower;
   const onCounter = x => rowStart + (x + 1679) * span / 4092;
-  // Ограничиваем ход чаши краями острова и декором либо промежутком между плитой и мойкой.
-  // Округляем внутрь допустимого диапазона с шагом ползунка 10 мм.
-  const minShift = block ? Math.ceil((block.min[0] + 0.875) * 100) * 10 :
-    Math.ceil((onCounter(-675) + 235) / 10) * 10;
-  const maxShift = block ? Math.floor((block.max[0] - 0.28) * 100) * 10 :
-    Math.floor((onCounter(780) - 240) / 10) * 10;
+  // Чаша остаётся в свободном промежутке, когда тумбы с техникой
+  // переезжают. Если места совсем нет, временно убираем её со столешницы.
+  let minShift = 0, maxShift = 0, hasBowl = true;
+  if (block) {
+    minShift = Math.ceil((block.min[0] + 0.875) * 100) * 10;
+    maxShift = Math.floor((block.max[0] - 0.28) * 100) * 10;
+  } else {
+    const gaps = [];
+    const start = onCounter(island ? -950 : -1679);
+    const end = onCounter(1735);
+    let cursor = start;
+    function gap(to) {
+      const min = Math.ceil((cursor + 230) / 10) * 10, max = Math.floor((to - 230) / 10) * 10;
+      if (max >= min) gaps.push({ min, max });
+    }
+    for (const id of rows.base.ids) {
+      const m = modules[id];
+      if (!m.onCounter) continue;
+      gap(Math.min(end, m.min[0] * 1000));
+      cursor = Math.max(cursor, m.max[0] * 1000);
+    }
+    gap(end);
+    const best = gaps.find(g => g.min <= 40 && g.max >= 40)
+      ?? gaps.sort((a, b) => (b.max - b.min) - (a.max - a.min))[0];
+    if (!best) hasBowl = false;
+    else {
+      const min = Math.ceil((onCounter(-675) + 235) / 10) * 10;
+      const max = Math.floor((onCounter(780) - 240) / 10) * 10;
+      minShift = Math.max(min, best.min);
+      maxShift = Math.min(max, best.max);
+      if (maxShift <= minShift) { minShift = best.min; maxShift = best.max; }
+    }
+  }
   const overall = bounds(left, 0, back, width, height, length);
   // У кухни с крылом габарит по оси Z больше глубины столешницы. Передаём обе величины для размерных линий.
   if (!linear) overall.detail = { start: [right / 1000, 0.96, back / 1000], depth };
@@ -129,5 +191,14 @@ export function kitchenPlan(settings) {
     fields.length.min = Math.max(fields.length.min, depth + wingMin);
     fields.depth.max = Math.min(fields.depth.max, length - wingMin);
   }
-  return { fields, change, modules, rows, overall, minShift, maxShift, spanMin };
+  function configure(id, action, variant) {
+    const m = modules[id];
+    if (!m || !['add', 'replace'].includes(action) || !m.variants?.includes(variant)) return null;
+    if (id === 'tall') {
+      if (action !== 'replace') return null;
+      return { selected: id, data: { ...s, tall: { ...s.tall, variant } } };
+    }
+    return rows[m.key].arrange(id, action, null, { variant });
+  }
+  return { fields, change, configure, modules, rows, overall, minShift, maxShift, hasBowl, spanMin };
 }

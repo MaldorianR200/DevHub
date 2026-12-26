@@ -1,3 +1,4 @@
+import { chooseKitchenType } from './kitchen-types.js';
 import { $, $$ } from '../dom.js';
 import { session, state, framing, currentPlan, editingSections } from './session.js';
 import { large, sizePanel } from './elements.js';
@@ -16,24 +17,27 @@ export function bindModules({ interact, edit, cancelRender, syncControls, notice
     const restore = $('#restore-unit');
     restore.hidden = !kitchen || !(s.noBlock || s.noTower);
     restore.textContent = s.noBlock ? '+ Вернуть остров' : '+ Вернуть пенал';
+    $('#change-unit').hidden = !kitchen || !selected?.variants || selected.fixed;
     if (!selected) return;
     const row = plan.rows[selected.key];
     const title = kitchen ? 'Удалить модуль' : 'Удалить секцию';
     $('#remove-unit').title = title;
     $('#remove-unit').setAttribute('aria-label', title);
-    $('#remove-unit').disabled = !!row && row.ids.length <= row.minCount;
+    $('#remove-unit').disabled = selected.fixed || (!!row && row.ids.length <= row.minCount);
     $('#add-unit').hidden = !row;
+    $('#add-unit').setAttribute('aria-haspopup', kitchen ? 'dialog' : 'false');
     $('#add-unit').textContent = kitchen ? '+ Модуль' : '+ Секция';
     const center = selected.fields.center;
-    $('#unit-prev').disabled = row ? selected.index === 0 : center ? center.value === center.min : !s.towerRight;
-    $('#unit-next').disabled = row ? selected.index === row.ids.length - 1 : center ? center.value === center.max : !!s.towerRight;
+    $('#unit-prev').disabled = row ? selected.fixed || selected.index === 0 : center ? center.value === center.min : !s.towerRight;
+    $('#unit-next').disabled = row ? selected.index >= row.ids.length - 1 - Number(row.fixedEnd) : center ? center.value === center.max : !!s.towerRight;
     $('#module-hint').textContent = !kitchen
       ? 'Перетащите корпус за заднюю стенку. Полки, ящики и штанги можно двигать отдельно.'
+      : selected.fixed ? 'Угол занят стыком столешниц. Новый модуль встанет перед углом.'
       : row ? 'Перетащите модуль на место другого в этом ряду. Новый модуль появится после выбранного.'
       : center ? 'Перетащите остров вдоль кухни или сдвиньте его стрелками.'
       : 'Перетащите пенал на другой край кухни или нажмите стрелку.';
   }
-  function arrange(action, target, origin = framing.module) {
+  function arrange(action, target, origin = framing.module, configured) {
     const plan = currentPlan(), m = plan.modules[origin];
     const options = state[session.kind];
     const key = session.kind === 'kitchen' ? 'sizes' : 'sections';
@@ -41,7 +45,9 @@ export function bindModules({ interact, edit, cancelRender, syncControls, notice
     let selected = origin, data;
     // Корпуса в ряду меняются местами. Остров движется вдоль столешницы,
     // а отдельный пенал может стоять только на одном из двух краёв кухни.
-    if (action === 'restore') {
+    if (configured) {
+      ({ selected, data } = configured);
+    } else if (action === 'restore') {
       if (s.noTower && plan.spanMin + (s.tower ?? 748) > plan.fields.width.value)
         return notice('Для пенала не хватает места. Увеличьте ширину кухни.');
       selected = s.noTower ? 'tall' : 'block';
@@ -82,7 +88,12 @@ export function bindModules({ interact, edit, cancelRender, syncControls, notice
     syncControls();
   }
   $('#restore-unit').onclick = () => arrange('restore');
-  $('#add-unit').onclick = () => arrange('add');
+  function choose(action) {
+    const id = framing.module;
+    chooseKitchenType(currentPlan(), id, action, result => arrange(action, null, id, result));
+  }
+  $('#add-unit').onclick = () => session.kind === 'kitchen' ? choose('add') : arrange('add');
+  $('#change-unit').onclick = () => choose('replace');
   $('#remove-unit').onclick = () => arrange('remove');
   $('#unit-prev').onclick = () => arrange('step', -1);
   $('#unit-next').onclick = () => arrange('step', 1);
@@ -188,6 +199,10 @@ export function bindModules({ interact, edit, cancelRender, syncControls, notice
   $('#size-all').onclick = $('#module-done').onclick = () => selection(null);
   moduleList.onchange = () => {
     if (session.kind === 'wardrobe') faceSection(moduleList.value);
+    else {
+      const turn = session.viewer.turnToFront(moduleList.value);
+      if (turn) rotate(turn, 0);
+    }
     selection(moduleList.value);
   };
   function resizeModule(input) {
@@ -211,7 +226,7 @@ export function bindModules({ interact, edit, cancelRender, syncControls, notice
     syncRow(plan, selected);
     // При перестановке меняется порядок пунктов. Обычное изменение ширины
     // сохраняет список, фокус и незавершённый ввод в числовом поле.
-    const signature = layout + '-' + Object.keys(plan.modules).join(',');
+    const signature = layout + '-' + Object.entries(plan.modules).map(([id, m]) => id + ':' + m.title).join(',');
     if (moduleList.dataset.plan !== signature) {
       moduleList.dataset.plan = signature;
       moduleList.replaceChildren(...Object.entries(plan.modules).map(([key, m]) => new Option(m.title, key)));

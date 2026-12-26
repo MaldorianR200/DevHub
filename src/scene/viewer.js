@@ -40,6 +40,7 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
   function applyPose(part, fraction) {
     const { type, origin, travel, angle = 0 } = part.userData;
     if (part.userData.slide) part.position.x = origin[0] + travel * fraction;
+    else if (part.userData.fold) part.rotation.x = travel * fraction;
     else if (type === 'door') part.rotation.y = angle + travel * fraction;
     if (type === 'drawer') {
       part.position.x = origin[0] + Math.sin(angle) * travel * fraction;
@@ -186,6 +187,7 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
     ray.setFromCamera({ x, y }, camera);
     const parent = ray.intersectObject(model, true)
       .find(hit => hit.object.visible && hit.object.parent.visible)?.object.parent;
+    if (kind === 'kitchen' && framing.module && parent?.userData.type === 'case') return parent;
     if (!editing() && ['case', 'decor', 'shelf', 'rail', 'panel'].includes(parent?.userData.type)) return null;
     return parent?.userData.type ? parent : null;
   }
@@ -230,6 +232,15 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
     const { side, turned } = model.userData.plan.modules[id];
     yaw = side && !turned ? -side * 1.44 : 0.15;
     pitch = 0.12;
+  }
+  // В списке можно выбрать и тот фасад, который сейчас обращён от камеры.
+  // Оставляем вид сверху и уже видимые ряды в выбранном пользователем ракурсе.
+  function turnToFront(id) {
+    if (pitch > 1.2) return 0;
+    const { key } = model.userData.plan.modules[id];
+    if (key === 'right' && yaw > -0.25) return -0.72 - yaw;
+    if ((key === 'left' || key === 'tall') && yaw < 0.25) return 0.72 - yaw;
+    return 0;
   }
   function moduleAt(x, y) {
     const part = pick(x, y);
@@ -375,7 +386,7 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
   return {
     software: !context,
     select, rebuild, pick, toggle, move, displacement, moduleAt, dropTarget, png, kitchenPlan,
-    wardrobePlan, sectionAt, focusSection, reposition,
+    wardrobePlan, sectionAt, focusSection, turnToFront, reposition,
     isOpen(type) {
       const group = parts().filter(p => p.userData.type === type);
       return group.length > 0 && group.every(p => settings.open.has(p.name));

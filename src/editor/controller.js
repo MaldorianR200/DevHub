@@ -92,9 +92,10 @@ function syncControls() {
       syncSizes(wardrobe);
     }
     $('[data-part=drawer]').disabled = !Object.values(wardrobe.modules).some(m => m.items.some(i => i.type === 'drawer'));
-  } else $('[data-part=drawer]').disabled = false;
+  } else $('[data-part=drawer]').disabled = !!plan && !Object.values(plan.modules)
+    .some(m => m.variant === 'drawers' || m.variant === 'hob');
   $('.part-actions').hidden = sections;
-  shift.closest('label').hidden = sections;
+  shift.closest('label').hidden = sections || plan?.hasBowl === false;
   $('#worktop-options').hidden = !kitchen;
   $('#undo').disabled = !timeline().undo.length;
   $('#redo').disabled = !timeline().redo.length;
@@ -224,7 +225,7 @@ function load() {
       loadFailed = false;
       syncHint();
       const script = document.createElement('script');
-      script.src = 'assets/js/viewer.js?v=8';
+      script.src = 'assets/js/viewer.js?v=9';
       script.onload = resolve;
       script.onerror = () => {
         script.remove();

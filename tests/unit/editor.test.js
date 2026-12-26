@@ -52,3 +52,53 @@ for (const [kind, plan, key] of [
     });
   }
 }
+
+test('Тип тумбы сохраняется при перестановке, удалении соседа и изменении ширины', () => {
+  const settings = { layout: 'linear' };
+  const p = kitchenPlan(settings);
+  const added = p.configure('base1', 'add', 'oven');
+  const id = added.selected;
+  const read = sizes => kitchenPlan({ ...settings, sizes });
+  const next = read(added.data);
+  assert.equal(next.rows.base.ids[2], id);
+  assert.equal(next.modules[id].variant, 'oven');
+  assert.ok(next.modules[id].fields.width.value >= 600);
+  assert.ok(!p.modules[id]);
+  const moved = read(next.rows.base.arrange(id, 'move', 'base3').data);
+  const removed = read(moved.rows.base.arrange('base1', 'remove').data);
+  const resized = read(removed.change(id, 'width', 650));
+  assert.equal(resized.modules[id].variant, 'oven');
+  assert.equal(resized.modules[id].fields.width.value, 650);
+  assert.equal(sum(resized.rows.base.widths), sum(p.rows.base.widths));
+  assert.equal(next.modules[id].index, 2);
+});
+
+test('Замена типа сохраняет размеры и учитывает минимальную ширину техники', () => {
+  const read = sizes => kitchenPlan({ layout: 'lshape', sizes });
+  const params = { base2: { depth: 600, height: 730 } };
+  const start = read(params);
+  const narrow = read(start.change('base2', 'width', 400));
+  const oven = read(narrow.configure('base2', 'replace', 'oven').data);
+  assert.equal(oven.modules.base2.fields.width.value, 600);
+  assert.equal(oven.modules.base2.fields.depth.value, 600);
+  assert.equal(oven.modules.base2.fields.height.value, 730);
+  const sink = read(oven.configure('base2', 'replace', 'sink').data);
+  assert.equal(sink.modules.base2.onCounter, true);
+  assert.deepEqual(sink.modules.base2.max, oven.modules.base2.max);
+  assert.equal(narrow.modules.base2.variant, 'drawers');
+  assert.equal(oven.configure('upper1', 'replace', 'sink'), null);
+  const tight = read({ width: start.fields.width.min });
+  assert.equal(tight.configure('base1', 'add', 'dishwasher'), null);
+  const filled = read(tight.configure('base1', 'replace', 'oven').data);
+  assert.equal(filled.configure('base2', 'replace', 'oven'), null);
+});
+
+test('Угловая вставка остаётся на месте при добавлении тумбы', () => {
+  const plan = kitchenPlan({ layout: 'ushape' });
+  assert.equal(plan.configure('base5', 'replace', 'open'), null);
+  const added = plan.configure('base5', 'add', 'shelves');
+  const next = kitchenPlan({ layout: 'ushape', sizes: added.data });
+  assert.equal(next.rows.base.ids.at(-1), 'base5');
+  assert.equal(next.rows.base.ids.at(-2), added.selected);
+  assert.equal(next.modules[added.selected].variant, 'shelves');
+});
