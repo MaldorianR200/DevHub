@@ -202,19 +202,58 @@ const selectedLayout = { kitchen: 'island', wardrobe: 'straight' };
 const saved = { kitchen: {}, wardrobe: {} };
 const state = {};
 function defaults() {
-  if (kind === 'wardrobe') return { width: 3650, height: 2700, depth: 800, finish: 'graphite', shift: 800 };
-  return { finish: 'mixed', worktop: 'white', shift: selectedLayout.kitchen === 'island' ? 650 : 40 };
+  if (kind === 'wardrobe') return { width: 3650, height: 2700, depth: 800, finish: 'graphite', shift: 800, drawers: 3 };
+  return { finish: 'mixed', worktop: 'white', backsplash: 'light', shift: selectedLayout.kitchen === 'island' ? 650 : 40 };
 }
 const shift = $('#shift');
 const dimensions = $$('#wardrobe-options input');
 let kind, viewer, loading, unavailable = false, active = false, drag, frame;
-const framing = { scale: 1, x: 0, y: 0 };
+const framing = { scale: 1, x: 0, y: 0, view: 'default' };
 const minZoom = 0.6, maxZoom = 3.5;
 const touches = new Map();
-let zoomFrame;
+let zoomFrame, noticeTimer, painting = false, brush = 'sage', loadFailed = false;
 function freshSettings() {
-  return { ...defaults(), layout: selectedLayout[kind], open: new Set() };
+  return { ...defaults(), layout: selectedLayout[kind], open: new Set(), accents: {} };
 }
+// Each layout has its own history. Camera changes never replace a furniture edit.
+const histories = new WeakMap();
+function timeline() {
+  const options = state[kind];
+  if (!histories.has(options)) histories.set(options, { undo: [], redo: [], group: null });
+  return histories.get(options);
+}
+function snapshot() {
+  const options = state[kind];
+  return { ...options, open: new Set(options.open), accents: { ...options.accents } };
+}
+function remember(group = null) {
+  const log = timeline();
+  if (group && log.group === group) return;
+  log.group = group;
+  log.undo.push(snapshot());
+  if (log.undo.length > 40) log.undo.shift();
+  log.redo.length = 0;
+}
+function stepHistory(direction) {
+  const log = timeline();
+  if (!log[direction].length) return;
+  cancelAnimationFrame(frame);
+  log.group = null;
+  log[direction === 'undo' ? 'redo' : 'undo'].push(snapshot());
+  Object.assign(state[kind], log[direction].pop());
+  interact(() => {
+    viewer.rebuild();
+    syncControls();
+  });
+}
+for (const direction of ['undo', 'redo']) $('#' + direction).onclick = () => stepHistory(direction);
+large.addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+  const key = e.key.toLowerCase();
+  if (!['z', 'y', 'я', 'н'].includes(key)) return;
+  e.preventDefault();
+  stepHistory(e.shiftKey || key === 'y' || key === 'н' ? 'redo' : 'undo');
+});
 function syncControls() {
   const kitchen = kind === 'kitchen';
   const options = state[kind];
@@ -226,7 +265,21 @@ function syncControls() {
   }
   $('#wardrobe-options').hidden = kitchen;
   $('#worktop-options').hidden = !kitchen;
-  $('[data-finish="mixed"]').hidden = !kitchen;
+  $('#undo').disabled = !timeline().undo.length;
+  $('#redo').disabled = !timeline().redo.length;
+  $('#splash-option').hidden = !kitchen;
+  $('#drawer-option').hidden = kitchen;
+  if (kitchen) $('#backsplash').value = options.backsplash;
+  for (const b of $$('[data-drawers]'))
+    b.setAttribute('aria-pressed', String(+b.dataset.drawers === options.drawers));
+  $('[data-finish="mixed"]').hidden = !kitchen || painting;
+  large.classList.toggle('painting', painting);
+  $('#paint-done').hidden = !painting;
+  syncHint();
+  $('#paint-hint').hidden = !painting;
+  $('#clear-accents').hidden = !Object.keys(options.accents).length;
+  for (const b of $$('[data-paint]'))
+    b.setAttribute('aria-pressed', String((b.dataset.paint === 'one') === painting));
   $('#object-label').textContent = kitchen ? 'Сдвинуть чашу' : 'Сдвинуть пуф';
   // On a wall worktop the bowl stays between the hob and the sink.
   const onIsland = options.layout === 'island';
@@ -243,7 +296,7 @@ function syncControls() {
   }
   for (const key of ['finish', 'worktop']) {
     for (const b of $$('[data-' + key + ']')) {
-      const selected = b.dataset[key] === options[key];
+      const selected = b.dataset[key] === (painting && key === 'finish' ? brush : options[key]);
       b.setAttribute('aria-pressed', String(selected));
       if (selected) $('#' + key + '-name').textContent = b.title;
     }
@@ -264,10 +317,13 @@ function syncControls() {
 function selectScene(id) {
   kind = id;
   state[kind] = saved[kind][selectedLayout[kind]] ??= freshSettings();
+  timeline().group = null;
+  painting = false;
+  $('#scene-notice').hidden = true;
   cancelAnimationFrame(frame);
   drag = null;
   touches.clear();
-  resetZoom();
+  setCamera('default');
   active = false;
   canvas.hidden = reset.hidden = true;
   poster.hidden = false;
@@ -286,11 +342,30 @@ function selectScene(id) {
   const zoomHint = matchMedia('(pointer: coarse)').matches
     ? 'Меняйте масштаб двумя пальцами.' : 'Меняйте масштаб колёсиком мыши.';
   const hint = action + ' Потяните фон для поворота. ' + zoomHint;
-  if (!unavailable) $('.hint span').textContent = hint;
+  model.dataset.hint = hint;
+  syncHint();
   model.setAttribute('aria-label', $('#scene-title').textContent + (unavailable ? '' :
     '. Стрелки поворачивают сцену, плюс и минус меняют масштаб. ' + hint));
-  const changed = state[kind].open.size || Object.entries(defaults()).some(([k, v]) => state[kind][k] !== v);
+  const changed = state[kind].open.size || Object.keys(state[kind].accents).length ||
+    Object.entries(defaults()).some(([k, v]) => state[kind][k] !== v);
   if (!unavailable && (large.open || changed)) interact();
+}
+function syncHint() {
+  if (unavailable || !model.dataset.hint) return;
+  const pan = matchMedia('(pointer: coarse)').matches
+    ? 'Сдвигайте увеличенную сцену двумя пальцами.'
+    : 'Удерживайте Shift и перетаскивайте увеличенную сцену мышью.';
+  const text = loadFailed ? 'Модель не загрузилась. Нажмите «Настроить» ещё раз.' :
+    painting ? 'Нажмите на дверцу или ящик, чтобы изменить отделку.' :
+    framing.scale > 1 ? pan : model.dataset.hint;
+  if ($('.hint span').textContent !== text) $('.hint span').textContent = text;
+}
+function notice(text) {
+  const label = $('#scene-notice');
+  label.textContent = text;
+  label.hidden = false;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => { label.hidden = true; }, 2000);
 }
 function fallback() {
   unavailable = true;
@@ -304,8 +379,10 @@ function fallback() {
 function load() {
   if (!loading)
     loading = new Promise((resolve, reject) => {
+      loadFailed = false;
+      syncHint();
       const script = document.createElement('script');
-      script.src = 'assets/viewer.js?v=3';
+      script.src = 'assets/viewer.js?v=4';
       script.onload = resolve;
       script.onerror = () => {
         script.remove();
@@ -354,7 +431,8 @@ async function interact(action) {
   } catch (error) {
     console.warn('3D:', error);
     if (!loading) {
-      $('.hint span').textContent = 'Модель не загрузилась. Нажмите «Настроить» ещё раз.';
+      loadFailed = true;
+      syncHint();
       if (large.open) large.close();
       return;
     }
@@ -366,43 +444,112 @@ function renderSoon(action) {
   frame = requestAnimationFrame(() => interact(action));
 }
 function togglePart(name) {
+  remember();
   viewer.toggle(name);
   syncControls();
 }
 for (const b of $$('[data-part]')) b.onclick = () => interact(() => togglePart(b.dataset.part));
-for (const key of ['finish', 'worktop']) {
-  for (const b of $$('[data-' + key + ']')) b.onclick = () => {
-    state[kind][key] = b.dataset[key];
-    syncControls();
-    renderSoon(() => viewer.rebuild());
-  };
-}
-for (const input of dimensions) input.oninput = () => {
-  state[kind][input.id] = input.valueAsNumber;
+function edit(key, value, group) {
+  const options = state[kind];
+  const clear = key === 'finish' && Object.keys(options.accents).length;
+  if (!clear && options[key] === value) return;
+  remember(group);
+  if (clear) options.accents = {};
+  options[key] = value;
   syncControls();
-  renderSoon(() => viewer.rebuild());
+  renderSoon(() => {
+    viewer.rebuild();
+    syncControls();
+  });
+}
+for (const b of $$('[data-paint]')) b.onclick = () => {
+  painting = b.dataset.paint === 'one';
+  model.style.cursor = '';
+  syncControls();
 };
-function moveObject(x) {
+$('#paint-done').onclick = () => $('[data-paint=all]').click();
+large.addEventListener('cancel', e => {
+  if (painting) {
+    e.preventDefault();
+    $('#paint-done').click();
+  }
+});
+for (const b of $$('[data-finish]')) b.onclick = () => {
+  if (!painting) return edit('finish', b.dataset.finish);
+  brush = b.dataset.finish;
+  syncControls();
+};
+function paintPart(name) {
+  const accents = { ...state[kind].accents };
+  if (accents[name] === brush) delete accents[name];
+  else accents[name] = brush;
+  edit('accents', accents);
+}
+$('#clear-accents').onclick = () => edit('accents', {});
+for (const b of $$('[data-worktop]')) b.onclick = () => edit('worktop', b.dataset.worktop);
+for (const b of $$('[data-drawers]')) b.onclick = () => edit('drawers', +b.dataset.drawers);
+$('#backsplash').onchange = e => edit('backsplash', e.target.value);
+for (const input of dimensions) input.oninput = () => edit(input.id, input.valueAsNumber, input);
+for (const input of [...dimensions, shift]) input.onchange = () => { timeline().group = null; };
+function moveObject(x, group) {
   shift.value = Math.round(x / 10) * 10;
+  if (shift.valueAsNumber === state[kind].shift) return;
+  remember(group);
   state[kind].shift = shift.valueAsNumber;
   syncControls();
-  viewer.move();
+  if (active) viewer.move();
+  else interact();
 }
-shift.oninput = () => interact(() => moveObject(shift.valueAsNumber));
+shift.oninput = () => moveObject(shift.valueAsNumber, shift);
 $('#restore-scene').onclick = () => {
-  saved[kind][selectedLayout[kind]] = freshSettings();
+  remember();
+  Object.assign(state[kind], freshSettings());
   selectScene(kind);
 };
 function rotate(x, y) {
+  framing.view = 'custom';
+  $('#view').value = '';
+  $('#view-name').textContent = 'Ракурс';
   viewer.rotate(x, y);
   reset.hidden = false;
 }
-function resetView() {
+function setCamera(view) {
   resetZoom();
-  reset.hidden = true;
+  framing.view = view;
+  $('#view').value = view;
+  $('#view-name').textContent = $('#view').selectedOptions[0].textContent;
+  reset.hidden = view === 'default';
+}
+function resetView(view = 'default') {
+  setCamera(view);
   if (!active) return;
   viewer.reset();
   viewer.draw();
+}
+$('#view').onchange = e => resetView(e.target.value);
+$('#zoom-in').onclick = () => zoomBy(1.2, [0, 0]);
+$('#zoom-out').onclick = () => zoomBy(1 / 1.2, [0, 0]);
+$('#zoom-value').onclick = () => zoomBy(1 / framing.scale, [0, 0]);
+$('#snapshot').onclick = () => interact(() => {
+  const download = document.createElement('a');
+  download.download = 'DevHub-' + state[kind].layout + '.png';
+  try {
+    viewer.size(1500, true);
+    viewer.draw();
+    download.href = canvas.toDataURL('image/png');
+    download.click();
+  } catch {
+    notice('Не удалось сохранить снимок');
+  } finally {
+    viewer.size(width());
+    viewer.draw();
+  }
+});
+function syncZoom() {
+  syncHint();
+  $('#zoom-in').disabled = framing.scale >= maxZoom;
+  $('#zoom-out').disabled = framing.scale <= minZoom;
+  $('#zoom-value').textContent = Math.round(framing.scale * 100) + '%';
 }
 function point(e) {
   const rect = model.getBoundingClientRect();
@@ -412,6 +559,7 @@ function resetZoom() {
   cancelAnimationFrame(zoomFrame);
   zoomFrame = null;
   Object.assign(framing, { scale: 1, x: 0, y: 0 });
+  syncZoom();
 }
 function zoomBy(factor, from, to = from) {
   const scale = Math.max(minZoom, Math.min(maxZoom, framing.scale * factor));
@@ -423,6 +571,7 @@ function zoomBy(factor, from, to = from) {
   framing.x = bound(to[0] + (framing.x - from[0]) * ratio);
   framing.y = bound(to[1] + (framing.y - from[1]) * ratio);
   framing.scale = scale;
+  syncZoom();
   reset.hidden = false;
   if (zoomFrame != null) return;
   zoomFrame = requestAnimationFrame(() => {
@@ -451,7 +600,9 @@ model.addEventListener('touchstart', e => {
   if (!unavailable && e.targetTouches.length > 1 && e.cancelable) e.preventDefault();
 }, { passive: false });
 model.addEventListener('pointerdown', e => {
-  if (e.button !== 0 || unavailable) return;
+  if (unavailable || (e.button !== 0 && e.button !== 1)) return;
+  const pan = e.button === 1 || e.shiftKey;
+  if (pan) e.preventDefault();
   const touch = e.pointerType === 'touch';
   if ((drag || touches.size) && !(touch && touches.size)) return;
   model.setPointerCapture(e.pointerId);
@@ -464,7 +615,8 @@ model.addEventListener('pointerdown', e => {
     }
   }
   const start = point(e);
-  drag = { id: e.pointerId, start, prev: start, x: e.clientX, y: e.clientY, shift: state[kind].shift };
+  drag = { id: e.pointerId, pan, start, prev: start, x: e.clientX, y: e.clientY,
+    shift: state[kind].shift, group: Symbol() };
   const gesture = drag;
   interact(() => { gesture.part = viewer.pick(...start); });
 });
@@ -482,7 +634,7 @@ model.addEventListener('pointermove', e => {
   if (!drag) {
     if (active && e.pointerType === 'mouse') {
       const type = viewer.pick(...point(e))?.userData.type;
-      model.style.cursor = type === 'move' ? 'ew-resize' : type ? 'pointer' : '';
+      model.style.cursor = type === 'move' ? 'ew-resize' : type ? (painting ? 'crosshair' : 'pointer') : '';
     }
     return;
   }
@@ -493,9 +645,12 @@ model.addEventListener('pointermove', e => {
   const current = point(e);
   renderSoon(() => {
     if (gesture.cancelled) return;
-    if (gesture.part?.userData.type === 'move') {
+    if (gesture.pan) {
+      zoomBy(1, gesture.prev, current);
+      gesture.prev = current;
+    } else if (gesture.part?.userData.type === 'move') {
       const distance = viewer.displacement(current[0] - gesture.start[0], current[1] - gesture.start[1]);
-      moveObject(gesture.shift + distance);
+      moveObject(gesture.shift + distance, gesture.group);
     } else {
       rotate((gesture.prev[0] - current[0]) * 1.5, (gesture.prev[1] - current[1]) * 1.2);
       gesture.prev = current;
@@ -507,8 +662,11 @@ model.addEventListener('pointerup', e => {
   if (drag?.id !== e.pointerId) return;
   const gesture = drag;
   drag = null;
-  if (!gesture.moved) interact(() => {
-    if (gesture.part && gesture.part.userData.type !== 'move') togglePart(gesture.part.name);
+  if (!gesture.moved && !gesture.pan) interact(() => {
+    if (gesture.part && gesture.part.userData.type !== 'move') {
+      if (painting) paintPart(gesture.part.name);
+      else togglePart(gesture.part.name);
+    } else if (painting) notice('Выберите дверцу или ящик');
   });
 });
 function cancelPointer(e) {
@@ -568,7 +726,12 @@ function enlarge() {
   interact();
 }
 $('#enlarge').onclick = enlarge;
-large.onclose = () => $('#home').append($('#showroom'));
+large.onclose = () => {
+  painting = false;
+  model.style.cursor = '';
+  $('#home').append($('#showroom'));
+  syncControls();
+};
 selectScene('kitchen');
 window.addEventListener('pagehide', (e) => {
   if (!e.persisted) viewer?.dispose();

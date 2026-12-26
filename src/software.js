@@ -11,9 +11,7 @@ export function softwareRenderer(canvas) {
   const normal = new Vector3(), light = new Vector3(4, 6, 5).normalize();
   let width, height, frame, depth;
 
-  function setSize(w) {
-    // Limit fill cost on high-DPI phones.
-    const next = Math.min(640, Math.max(5, w));
+  function setSize(next) {
     if (width === next) return;
     width = canvas.width = next;
     height = canvas.height = width * 0.8;

@@ -44,7 +44,11 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
     const centerZ = linear ? -0.86 : 0;
     const scale = linear ? 1.14 : kind === 'kitchen' ? 1
       : ['corner', 'walkin'].includes(settings.layout) ? 1.02 : 1.16;
-    camera.zoom = framing.scale * scale / (1 + Math.max(0, pitch - 0.415) * 0.42);
+    // Fit the flat views without a jump when the user starts rotating again.
+    const flat = Math.max(0, 1 - pitch / 0.28, (pitch - 1) / (Math.PI / 2 - 1));
+    const oblique = scale / (1 + Math.max(0, pitch - 0.415) * 0.42);
+    camera.zoom = framing.scale * T.MathUtils.lerp(oblique, kind === 'kitchen' ? 1.23 : 1.31, flat);
+    for (const child of model.children) if (child.name === 'pendant') child.visible = pitch < 1.25;
     camera.position.set(
       10 * Math.sin(yaw) * Math.cos(pitch),
       height + 10 * Math.sin(pitch),
@@ -55,8 +59,9 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
     camera.setViewOffset(2, 2, -framing.x, framing.y, 2, 2);
     renderer.render(scene, camera);
   }
-  function size(width) {
-    const w = Math.round(width / 5) * 5;
+  function size(width, exporting = false) {
+    const limit = context ? 1500 : exporting ? 1000 : 640;
+    const w = Math.min(limit, Math.max(5, Math.round(width / 5) * 5));
     renderer.setSize(w, w * 0.8, false);
   }
   function reset() {
@@ -67,6 +72,8 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
     if (settings.layout === 'ushape') { yaw = 0.27; pitch = 0.56; }
     if (settings.layout === 'corner') { yaw = 0.64; pitch = 0.42; }
     if (settings.layout === 'walkin') { yaw = 0.15; pitch = 0.52; }
+    if (framing.view === 'front') { yaw = 0; pitch = 0; }
+    if (framing.view === 'top') { yaw = 0; pitch = Math.PI / 2 - 0.00001; }
   }
   function release() {
     cancelAnimationFrame(animation);
@@ -78,6 +85,10 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
     release();
     model = makeRoom(kind, settings, materials, !context);
     scene.add(model);
+    const names = new Set(parts().map(p => p.name));
+    for (const name of settings.open) if (!names.has(name)) settings.open.delete(name);
+    for (const name of Object.keys(settings.accents ?? {}))
+      if (!names.has(name)) delete settings.accents[name];
     for (const part of parts()) applyPose(part, Number(settings.open.has(part.name)));
     draw();
   }
@@ -91,7 +102,7 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
   }
   function pick(x, y) {
     ray.setFromCamera({ x, y }, camera);
-    const parent = ray.intersectObject(model, true)[0]?.object.parent;
+    const parent = ray.intersectObject(model, true).find(hit => hit.object.visible)?.object.parent;
     return parent?.userData.type ? parent : null;
   }
   function toggle(target) {
@@ -154,7 +165,7 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
     dispose,
     rotate: (dx, dy) => {
       yaw = Math.max(-1.44, Math.min(1.54, yaw + dx));
-      pitch = Math.max(0.075, Math.min(1.15, pitch + dy));
+      pitch = Math.max(0, Math.min(Math.PI / 2 - 0.00001, pitch + dy));
       draw();
     },
     sun,

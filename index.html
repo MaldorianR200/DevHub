@@ -10,9 +10,9 @@
     />
     <link rel="icon" href="assets/mark.svg" />
 
-    <link rel="stylesheet" href="style.css?v=2" />
+    <link rel="stylesheet" href="style.css?v=4" />
     <link rel="stylesheet" href="print.css" media="print" />
-    <script defer src="app.js?v=3"></script>
+    <script defer src="app.js?v=4"></script>
   </head>
   <body>
     <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="symbols">
@@ -111,6 +111,10 @@
                 <canvas hidden aria-hidden="true"></canvas>
               </div>
               <i class="cross tl"></i><i class="cross tr"></i><i class="cross bl"></i><i class="cross br"></i>
+              <button id="paint-done" hidden>
+                <svg viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></svg>Готово
+              </button>
+              <div id="scene-notice" role="status" hidden></div>
               <button class="round" id="reset" aria-label="Вернуть исходный ракурс и масштаб" title="Вернуть исходный ракурс и масштаб" hidden>
                 <svg><use href="#restore" /></svg>
               </button>
@@ -290,6 +294,35 @@
       <button class="round close" aria-label="Закрыть">
         <svg><use href="#close" /></svg>
       </button>
+      <div class="scene-tools" role="group" aria-label="Управление сценой">
+        <div class="history">
+          <button id="undo" aria-label="Отменить изменение" title="Отменить (Ctrl+Z)" disabled>
+            <svg viewBox="0 0 24 24"><path d="M4 9h10a6 6 0 0 1 0 12h-3M9 4 4 9l5 5"/></svg>
+          </button>
+          <button id="redo" aria-label="Повторить изменение" title="Повторить (Ctrl+Shift+Z)" disabled>
+            <svg viewBox="0 0 24 24"><path d="M20 9H10a6 6 0 0 0 0 12h3M15 4l5 5-5 5"/></svg>
+          </button>
+        </div>
+        <label class="views" title="Выбрать ракурс">
+          <svg viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5m-9 5v10"/></svg>
+          <span id="view-name">3D</span>
+          <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+          <select id="view" aria-label="Ракурс">
+            <option value="default">3D</option>
+            <option value="front">Спереди</option>
+            <option value="top">Сверху</option>
+          </select>
+        </label>
+        <div class="scale-tools">
+          <button id="zoom-out" aria-label="Отдалить" title="Отдалить"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+          <button id="zoom-value" aria-label="Вернуть масштаб 100%" title="Вернуть масштаб 100%">100%</button>
+          <button id="zoom-in" aria-label="Приблизить" title="Приблизить"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+        </div>
+        <button id="snapshot" title="Сохранить снимок в PNG" aria-label="Сохранить снимок в PNG">
+          <svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg>
+          <span>Сохранить PNG</span>
+        </button>
+      </div>
       <aside id="controls" aria-label="Настройки модели">
         <h2 id="scene-title">Кухня</h2>
         <div id="wardrobe-options" hidden>
@@ -304,8 +337,12 @@
             <input type="range" id="depth" min="450" max="800" step="10" value="800" />
           </label>
         </div>
-        <div class="materials">
+        <div class="materials" id="fronts">
           <h3>Фасады <span id="finish-name"></span></h3>
+          <div class="choices" role="group" aria-label="Где изменить материал">
+            <button data-paint="all" aria-pressed="true">Все фасады</button>
+            <button data-paint="one" aria-pressed="false">По одному</button>
+          </div>
           <div class="finishes" role="group" aria-label="Материал фасадов">
             <button data-finish="mixed" aria-label="Комбинированные" title="Комбинированные"></button>
             <button data-finish="graphite" aria-label="Графит" title="Графит"></button>
@@ -314,6 +351,8 @@
             <button data-finish="walnut" aria-label="Орех" title="Орех"></button>
             <button data-finish="sage" aria-label="Шалфей" title="Шалфей"></button>
           </div>
+          <p id="paint-hint" hidden>Выберите материал и нажмите на дверцу или ящик. Ещё одно нажатие вернёт исходную отделку.</p>
+          <button id="clear-accents" hidden>Вернуть общую отделку</button>
         </div>
         <div id="worktop-options" class="materials">
           <h3>Столешница <span id="worktop-name"></span></h3>
@@ -323,6 +362,21 @@
             <button data-worktop="granite" aria-label="Гранит" title="Гранит"></button>
             <button data-worktop="terrazzo" aria-label="Терраццо" title="Терраццо"></button>
             <button data-worktop="oak" aria-label="Дуб" title="Дуб"></button>
+          </div>
+        </div>
+        <label id="splash-option">Фартук
+          <select id="backsplash">
+            <option value="light">Светлый</option>
+            <option value="graphite">Графит</option>
+            <option value="match">Как столешница</option>
+          </select>
+        </label>
+        <div id="drawer-option" hidden>
+          <h3>Количество ящиков</h3>
+          <div class="choices" role="group" aria-label="Количество ящиков">
+            <button data-drawers="2">2</button>
+            <button data-drawers="3">3</button>
+            <button data-drawers="4">4</button>
           </div>
         </div>
         <label><span id="object-label"></span><output for="shift"></output>
