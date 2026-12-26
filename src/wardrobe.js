@@ -1,4 +1,4 @@
-import { distribute } from './dimensions.js';
+import { cabinetRows } from './dimensions.js';
 
 // Item positions are centre heights above the floor, in mm. Each item keeps
 // 3 mm clearance on both faces, including when a shorter section is requested.
@@ -18,7 +18,7 @@ function initial(id, height, count) {
     const step = height * 0.279 / count;
     for (let i = 0; i < count; i++) add('drawer', bottom + (i + 0.5) * step, 2 * Math.floor(step / 2) - 12);
     add('rail', top - 125);
-  } else if (id.endsWith('1')) add('rail', top - 125);
+  } else if (id === 'left1' || id === 'right1') add('rail', top - 125);
   else for (let i = 1; i <= 4; i++) add('shelf', bottom + (top - bottom) * i / 5);
   add('shelf', top, 40);
   return items;
@@ -60,29 +60,30 @@ export function wardrobePlan(settings) {
   const wings = layout === 'walkin' || layout === 'corner';
   const back = wings ? -1660 : -1040, cx = wings ? 0 : -340;
   const left = cx - width / 2, right = cx + width / 2;
-  const modules = {}, rows = {};
+  const modules = {};
+  const { define, rows } = cabinetRows(saved, 1400);
   let minHeight = 2000;
   const field = (label, value, min, max) => ({ label, value, min, max });
-  function row(key, title, total, minimum, side) {
-    const n = minimum.length;
-    const widths = distribute(total, saved[key] ?? Array(n).fill(Math.floor(total / n)), minimum, -1, 1400);
-    rows[key] = { widths, minimum, total };
+  function row(key, title, total, side) {
+    const run = define(key, side ? 3 : 4, total, ids => ids.map((id, i) => {
+      const corner = !side && wings && (!i || (layout === 'walkin' && i === ids.length - 1));
+      return corner ? depth + 40 : 320;
+    }), !side && (wings || layout === 'sliding') ? 2 : 1);
     let start = side ? back + depth : left;
-    for (const [index, w] of widths.entries()) {
-      const id = key + index;
+    for (const [index, w] of run.widths.entries()) {
+      const id = run.ids[index];
       const custom = saved[id] ?? {};
       const min = Math.max(1200, required(custom.items ?? []));
       minHeight = Math.max(minHeight, min);
       const h = clamp(custom.height ?? height, min, height);
       // The two end bays in a walk-in face the entrance. Their depth,
       // rather than their width, contributes to the length of the return.
-      const turned = layout === 'walkin' && side !== 0 && index === 2;
-      const d = Math.min(custom[turned ? 'width' : 'depth'] ?? depth, depth);
+      const turned = layout === 'walkin' && side !== 0 && index === run.ids.length - 1;
+      const d = Math.min(custom.cross ?? depth, depth);
       const items = custom.items ? fitHeight(custom.items, h) : initial(id, h, settings.drawers ?? 3);
       const x = side ? side < 0 ? left : right - d : start;
       const z = side ? start : back;
-      const maxWidth = Math.min(1400, total - minimum.reduce((a, b) => a + b) + minimum[index]);
-      const along = Math.max(minimum[index], total - 1400 * (n - 1));
+      const [along, maxWidth] = run.range(index);
       modules[id] = {
         id, key, side, turned, index, title: title + ' ' + (index + 1),
         width: turned ? d : w, height: h, depth: turned ? w : d, items,
@@ -97,10 +98,9 @@ export function wardrobePlan(settings) {
       start += w;
     }
   }
-  const corner = depth + 40;
-  row('main', 'Секция', width, [wings ? corner : 320, 320, 320, layout === 'walkin' ? corner : 320], 0);
-  if (wings) row('left', 'Слева · секция', 2710 - depth, [320, 320, 320], -1);
-  if (layout === 'walkin') row('right', 'Справа · секция', 2710 - depth, [320, 320, 320], 1);
+  row('main', 'Секция', width, 0);
+  if (wings) row('left', 'Слева · секция', 2710 - depth, -1);
+  if (layout === 'walkin') row('right', 'Справа · секция', 2710 - depth, 1);
   const all = Object.values(modules);
   const overall = {
     min: [left / 1000, 0, back / 1000],
@@ -110,11 +110,8 @@ export function wardrobePlan(settings) {
 
   function change(id, key, value) {
     const m = modules[id];
-    if (key !== (m.turned ? 'depth' : 'width')) return { ...saved, [id]: { ...saved[id], [key]: value } };
-    const { widths, total, minimum } = rows[m.key];
-    const next = widths.slice();
-    next[m.index] = value;
-    return { ...saved, [m.key]: distribute(total, next, minimum, m.index, 1400) };
+    if (key === (m.turned ? 'depth' : 'width')) return rows[m.key].resize(m.index, value);
+    return { ...saved, [id]: { ...saved[id], [key === 'height' ? key : 'cross']: value } };
   }
   function update(source, item, destination, y) {
     const next = { ...saved };
@@ -130,5 +127,8 @@ export function wardrobePlan(settings) {
     return next;
   }
   const create = type => ({ type, h: thickness[type], id: 'new-' + (saved.serial ?? 0) });
-  return { overall, modules, change, update, create, minHeight };
+  const minWidth = Math.max(2400, rows.main.required);
+  const maxDepth = wings ? Math.min(800, 2710 - Math.max(rows.left.required, rows.right?.required ?? 0),
+    depth + Math.floor((width - rows.main.required) / (layout === 'walkin' ? 2 : 1))) : 800;
+  return { overall, modules, rows, change, update, create, minHeight, minWidth, maxDepth };
 }

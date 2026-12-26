@@ -10,9 +10,9 @@
     />
     <link rel="icon" href="assets/mark.svg" />
 
-    <link rel="stylesheet" href="style.css?v=6" />
+    <link rel="stylesheet" href="style.css?v=7" />
     <link rel="stylesheet" href="print.css" media="print" />
-    <script defer src="app.js?v=6"></script>
+    <script defer src="app.js?v=7"></script>
   </head>
   <body>
     <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="symbols">
@@ -111,6 +111,18 @@
                 <canvas hidden aria-hidden="true"></canvas>
               </div>
               <canvas id="measurements" role="img" hidden></canvas>
+              <div id="row-tools" role="group" aria-label="Изменить ряд" hidden>
+                <button id="add-unit">+ Модуль</button>
+                <button id="unit-prev" aria-label="Переместить к началу ряда" title="К началу ряда">
+                  <svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+                </button>
+                <button id="unit-next" aria-label="Переместить к концу ряда" title="К концу ряда">
+                  <svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+                </button>
+                <button id="remove-unit" aria-label="Удалить модуль">
+                  <svg viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg>
+                </button>
+              </div>
               <div id="section-tools" role="group" aria-label="Наполнение секции" hidden>
                 <button data-add="shelf">+ Полка</button>
                 <button data-add="drawer">+ Ящик</button>
@@ -340,11 +352,12 @@
           Размеры на сцене <span></span>
         </button>
         <details id="kitchen-size">
-          <summary><span>Размеры кухни</span> <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
+          <summary><span>Модули и размеры кухни</span> <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
           <div class="choices" role="group" aria-label="Что изменить">
             <button id="size-all" aria-pressed="true">Вся кухня</button>
             <button id="size-one" aria-pressed="false">Модуль</button>
           </div>
+          <button id="restore-unit" hidden></button>
           <div id="module-options" hidden>
             <select id="module-list" aria-label="Модуль кухни"></select>
             <p id="module-hint">Выберите модуль на модели или в списке.</p>

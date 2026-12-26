@@ -243,6 +243,10 @@ function stepHistory(direction) {
   log[direction === 'undo' ? 'redo' : 'undo'].push(snapshot());
   Object.assign(state[kind], log[direction].pop());
   interact(() => {
+    if (framing.module && !currentPlan().modules[framing.module]) {
+      framing.module = Object.keys(currentPlan().modules)[0];
+      framing.item = null;
+    }
     if (editingSections() && framing.item) {
       const plan = viewer.wardrobePlan(state.wardrobe);
       const section = Object.values(plan.modules).find(m => m.items.some(i => i.id === framing.item));
@@ -271,6 +275,100 @@ const itemList = $('#item-list'), transfer = $('#transfer');
 const itemNumber = $('#item-mm'), itemSlider = $('#item-slider');
 const itemNames = { shelf: 'Полка', drawer: 'Ящик', rail: 'Штанга' };
 const editingSections = () => kind === 'wardrobe' && !!framing.module;
+function currentPlan() {
+  return kind === 'kitchen' ? viewer.kitchenPlan(state.kitchen) : viewer.wardrobePlan(state.wardrobe);
+}
+function syncRow(plan, selected) {
+  const kitchen = kind === 'kitchen';
+  const s = state[kind].sizes ?? {};
+  const restore = $('#restore-unit');
+  restore.hidden = !kitchen || !(s.noBlock || s.noTower);
+  restore.textContent = s.noBlock ? '+ Вернуть остров' : '+ Вернуть пенал';
+  if (!selected) return;
+  const row = plan.rows[selected.key];
+  const title = kitchen ? 'Удалить модуль' : 'Удалить секцию';
+  $('#remove-unit').title = title;
+  $('#remove-unit').setAttribute('aria-label', title);
+  $('#remove-unit').disabled = !!row && row.ids.length <= row.minCount;
+  $('#add-unit').hidden = !row;
+  $('#add-unit').textContent = kitchen ? '+ Модуль' : '+ Секция';
+  const center = selected.fields.center;
+  $('#unit-prev').disabled = row ? selected.index === 0 : center ? center.value === center.min : !s.towerRight;
+  $('#unit-next').disabled = row ? selected.index === row.ids.length - 1 : center ? center.value === center.max : !!s.towerRight;
+  $('#module-hint').textContent = !kitchen
+    ? 'Перетащите корпус за заднюю стенку. Полки, ящики и штанги можно двигать отдельно.'
+    : row ? 'Перетащите модуль на место другого в этом ряду. Новый модуль появится после выбранного.'
+    : center ? 'Перетащите остров вдоль кухни или сдвиньте его стрелками.'
+    : 'Перетащите пенал на другой край кухни или нажмите стрелку.';
+}
+function arrange(action, target, origin = framing.module) {
+  const plan = currentPlan(), m = plan.modules[origin];
+  const options = state[kind];
+  const key = kind === 'kitchen' ? 'sizes' : 'sections';
+  const s = options[key] ?? {};
+  let selected = origin, data;
+  if (action === 'restore') {
+    if (s.noTower && plan.spanMin + (s.tower ?? 748) > plan.fields.width.value)
+      return notice('Для пенала не хватает места. Увеличьте ширину кухни.');
+    selected = s.noTower ? 'tall' : 'block';
+    data = { ...s, noBlock: false, noTower: false };
+  } else if (m?.key) {
+    const row = plan.rows[m.key];
+    if (action === 'step') target = row.ids[m.index + target];
+    const result = row.arrange(origin, action, target);
+    if (!result) {
+      if (action === 'add') notice('В ряду не хватает места для ещё одного корпуса');
+      return;
+    }
+    ({ selected, data } = result);
+  } else if (action === 'remove') {
+    data = { ...s, [origin === 'tall' ? 'noTower' : 'noBlock']: true };
+    selected = plan.rows.base.ids[0];
+  } else if (origin === 'block') {
+    const center = m.fields.center;
+    data = plan.change('block', 'center', center.value + (action === 'step' ? 100 * target : target));
+    if (Math.round(data.center - plan.overall.min[0] * 1000) === center.value) return;
+  } else if (origin === 'tall') {
+    if ((target > 0) === !!s.towerRight) return;
+    data = { ...s, towerRight: target > 0 };
+  } else return;
+  cancelAnimationFrame(frame);
+  remember();
+  options[key] = data;
+  framing.module = selected;
+  framing.item = null;
+  if (kind === 'kitchen') {
+    const next = currentPlan();
+    if (origin === 'block' && selected === 'block') {
+      options.shift += next.modules.block.fields.center.value - m.fields.center.value;
+    }
+    options.shift = Math.max(next.minShift, Math.min(next.maxShift, options.shift));
+  }
+  viewer.rebuild();
+  syncControls();
+}
+$('#restore-unit').onclick = () => arrange('restore');
+$('#add-unit').onclick = () => arrange('add');
+$('#remove-unit').onclick = () => arrange('remove');
+$('#unit-prev').onclick = () => arrange('step', -1);
+$('#unit-next').onclick = () => arrange('step', 1);
+// A browser can suppress the synthetic click immediately after a touch
+// drag. Handle clean taps here, leaving scrolling and multi-touch alone.
+const rowTools = $('#row-tools');
+let rowTap;
+rowTools.addEventListener('touchstart', event => {
+  const button = event.target.closest('button');
+  rowTap = button && event.touches.length === 1 ? { button, start: event.touches[0] } : null;
+}, { passive: true });
+rowTools.addEventListener('touchend', event => {
+  const tap = rowTap;
+  rowTap = null;
+  if (!tap || !event.cancelable || event.touches.length) return;
+  event.preventDefault();
+  const end = event.changedTouches[0];
+  if (Math.hypot(end.clientX - tap.start.clientX, end.clientY - tap.start.clientY) < 10 &&
+      tap.button.contains(document.elementFromPoint(end.clientX, end.clientY))) tap.button.click();
+}, { passive: false });
 function syncItems(plan, section) {
   const item = section.items.find(i => i.id === framing.item);
   itemList.replaceChildren(new Option('Выберите деталь', ''),
@@ -354,13 +452,13 @@ sizePanel.ontoggle = () => {
   if (!large.open) return;
   if (kind === 'wardrobe') {
     if (!sizePanel.open) selection(null);
-    else interact(() => { if (sizePanel.open && kind === 'wardrobe') selection('main1'); });
+    else interact(() => { if (sizePanel.open && kind === 'wardrobe') selection(currentPlan().modules.main1 ? 'main1' : currentPlan().rows.main.ids[0]); });
     return;
   }
   if (sizePanel.open) measure(true);
   else if (framing.module) selection(null);
 };
-$('#size-one').onclick = () => selection(moduleList.value || 'base0');
+$('#size-one').onclick = () => selection(moduleList.value || currentPlan().rows.base.ids[0]);
 $('#size-all').onclick = $('#module-done').onclick = () => selection(null);
 moduleList.onchange = () => {
   if (kind === 'wardrobe') faceSection(moduleList.value);
@@ -384,8 +482,10 @@ function syncSizes(plan) {
   $('#size-one').setAttribute('aria-pressed', String(!!selected));
   $('#module-options').hidden = !selected;
   const layout = state[kind].layout;
-  if (moduleList.dataset.plan !== layout) {
-    moduleList.dataset.plan = layout;
+  syncRow(plan, selected);
+  const signature = layout + '-' + Object.keys(plan.modules).join(',');
+  if (moduleList.dataset.plan !== signature) {
+    moduleList.dataset.plan = signature;
     moduleList.replaceChildren(...Object.entries(plan.modules).map(([key, m]) => new Option(m.title, key)));
   }
   if (selected) moduleList.value = id;
@@ -446,18 +546,20 @@ function syncControls() {
   const sections = editingSections();
   large.classList.toggle('sections', sections);
   $('#section-tools').hidden = !sections;
+  $('#row-tools').hidden = !framing.module;
+  $('#restore-unit').hidden = true;
   $('#item-options').hidden = !sections;
-  $('#kitchen-size summary span').textContent = kitchen ? 'Размеры кухни' : 'Секции и наполнение';
+  $('#kitchen-size summary span').textContent = kitchen ? 'Модули и размеры кухни' : 'Секции и наполнение';
   $('#kitchen-size .choices').hidden = !kitchen;
   moduleList.setAttribute('aria-label', kitchen ? 'Модуль кухни' : 'Секция шкафа');
-  $('#module-hint').textContent = kitchen ? 'Выберите модуль на модели или в списке.'
-    : 'Нажмите на секцию или деталь. Перетащите деталь выше, ниже или в соседнюю секцию.';
   $('#measure').setAttribute('aria-checked', String(framing.measure));
   $('#module-done').hidden = !framing.module;
   const plan = kitchen && active ? viewer.kitchenPlan(options) : null;
   if (plan) syncSizes(plan);
-  if (!kitchen && active) {
-    const wardrobe = viewer.wardrobePlan(options);
+  const wardrobe = !kitchen && active ? viewer.wardrobePlan(options) : null;
+  if (wardrobe) {
+    $('#width').min = Math.ceil(wardrobe.minWidth / 10) * 10;
+    $('#depth').max = Math.floor(wardrobe.maxDepth / 10) * 10;
     $('#height').min = Math.ceil(wardrobe.minHeight / 10) * 10;
     if (sections) {
       syncItems(wardrobe, wardrobe.modules[framing.module]);
@@ -471,7 +573,7 @@ function syncControls() {
   $('#undo').disabled = !timeline().undo.length;
   $('#redo').disabled = !timeline().redo.length;
   $('#splash-option').hidden = !kitchen;
-  $('#drawer-option').hidden = kitchen || sections || !!options.sections?.main1?.items;
+  $('#drawer-option').hidden = kitchen || sections || !!options.sections?.main1?.items || (wardrobe && !wardrobe.modules.main1);
   if (kitchen) $('#backsplash').value = options.backsplash;
   for (const b of $$('[data-drawers]'))
     b.setAttribute('aria-pressed', String(+b.dataset.drawers === options.drawers));
@@ -519,7 +621,7 @@ function syncControls() {
 }
 function selectScene(id) {
   if (kind !== id || editingSections()) sizePanel.open = false;
-  framing.item = null;
+  framing.item = framing.drop = null;
   kind = id;
   framing.module = null;
   $('#measurements').hidden = true;
@@ -564,7 +666,7 @@ function syncHint() {
     : 'Удерживайте Shift и перетаскивайте увеличенную сцену мышью.';
   const text = loadFailed ? 'Модель не загрузилась. Нажмите «Настроить» ещё раз.' :
     editingSections() ? 'Выберите секцию. Потяните деталь, чтобы переместить её.' :
-    framing.module ? 'Нажмите на модуль, чтобы изменить его размеры.' :
+    framing.module ? 'Перетащите модуль в пределах ряда. Потяните фон, чтобы повернуть сцену.' :
     painting ? 'Нажмите на дверцу или ящик, чтобы изменить отделку.' :
     framing.scale > 1 ? pan : model.dataset.hint;
   if ($('.hint span').textContent !== text) $('.hint span').textContent = text;
@@ -591,7 +693,7 @@ function load() {
       loadFailed = false;
       syncHint();
       const script = document.createElement('script');
-      script.src = 'assets/viewer.js?v=6';
+      script.src = 'assets/viewer.js?v=7';
       script.onload = resolve;
       script.onerror = () => {
         script.remove();
@@ -828,6 +930,7 @@ model.addEventListener('pointerdown', e => {
     touches.set(e.pointerId, e);
     if (touches.size > 1) {
       if (drag) drag.cancelled = true;
+      framing.drop = null;
       drag = null;
       return;
     }
@@ -839,6 +942,8 @@ model.addEventListener('pointerdown', e => {
   interact(() => {
     if (editingSections()) gesture.hit = viewer.sectionAt(...start);
     else gesture.part = viewer.pick(...start);
+    if (framing.module && !gesture.hit?.item && !pan)
+      gesture.unit = gesture.hit?.id ?? viewer.moduleAt(...start);
   });
 });
 model.addEventListener('pointermove', e => {
@@ -859,6 +964,10 @@ model.addEventListener('pointermove', e => {
         model.style.cursor = hit?.item ? 'move' : hit ? 'pointer' : '';
         return;
       }
+      if (framing.module) {
+        model.style.cursor = viewer.moduleAt(...point(e)) ? 'move' : '';
+        return;
+      }
       const type = viewer.pick(...point(e))?.userData.type;
       model.style.cursor = type === 'move' ? 'ew-resize' : type ? (painting ? 'crosshair' : 'pointer') : '';
     }
@@ -874,6 +983,11 @@ model.addEventListener('pointermove', e => {
     if (gesture.pan) {
       zoomBy(1, gesture.prev, current);
       gesture.prev = current;
+    } else if (gesture.unit) {
+      if (framing.module !== gesture.unit || framing.item) selection(gesture.unit);
+      const target = viewer.dropTarget(gesture.unit, gesture.start, current);
+      framing.drop = target === gesture.unit ? null : target;
+      viewer.draw();
     } else if (editingSections() && gesture.hit?.item) {
       const target = viewer.sectionAt(...current, true);
       if (!target) return;
@@ -897,6 +1011,14 @@ model.addEventListener('pointerup', e => {
   if (drag?.id !== e.pointerId) return;
   const gesture = drag;
   drag = null;
+  if (gesture.moved && gesture.unit && framing.module) {
+    gesture.cancelled = true;
+    const target = viewer.dropTarget(gesture.unit, gesture.start, point(e));
+    framing.drop = null;
+    if (target && target !== gesture.unit) arrange('move', target, gesture.unit);
+    viewer.draw();
+    return;
+  }
   if (!gesture.moved && !gesture.pan) interact(() => {
     if (editingSections()) {
       const hit = gesture.hit;
@@ -917,6 +1039,10 @@ function cancelPointer(e) {
   if (drag?.id === e.pointerId) {
     drag.cancelled = true;
     drag = null;
+    if (framing.drop) {
+      framing.drop = null;
+      viewer.draw();
+    }
   }
 }
 model.addEventListener('pointercancel', cancelPointer);

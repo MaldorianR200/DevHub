@@ -108,16 +108,17 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
     camera.setViewOffset(2, 2, -framing.x, framing.y, 2, 2);
     renderer.render(scene, camera);
     if (overlay) {
-      overlay.hidden = !framing.measure;
-      if (framing.measure) {
+      overlay.hidden = !framing.measure && !framing.drop;
+      if (!overlay.hidden) {
         if (overlay.width !== canvas.width || overlay.height !== canvas.height) {
           overlay.width = canvas.width;
           overlay.height = canvas.height;
         }
         const plan = model.userData.plan;
         const selected = plan.modules?.[framing.module];
-        dimensionLines(overlay, camera, selected ?? plan.overall, !!selected,
+        if (framing.measure) dimensionLines(overlay, camera, selected ?? plan.overall, !!selected,
           exportingImage ? 640 : Math.max(160, canvas.parentElement.clientWidth));
+        if (framing.drop) drawDrop();
       }
     }
   }
@@ -151,8 +152,12 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
     scene.add(model);
     const names = new Set(parts().map(p => p.name));
     for (const name of settings.open) if (!names.has(name)) settings.open.delete(name);
-    for (const name of Object.keys(settings.accents ?? {}))
-      if (!names.has(name)) delete settings.accents[name];
+    for (const name of Object.keys(settings.accents ?? {})) {
+      // A corner can temporarily turn a hinged door into a fixed front.
+      const retained = kind === 'kitchen' && Object.keys(model.userData.plan.modules)
+        .some(id => name.startsWith('door-' + id + '-') || name.startsWith('drawer-' + id + '-'));
+      if (!names.has(name) && !retained) delete settings.accents[name];
+    }
     for (const part of parts()) {
       if (part.userData.type === 'panel') settings.open.delete(part.name);
       if (part.userData.type === 'drawer' && settings.open.has(part.name)) {
@@ -226,6 +231,7 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
     let closest = Infinity, result;
     const box = new T.Box3(), hit = new T.Vector3();
     for (const [id, bounds] of Object.entries(model.userData.plan.modules ?? {})) {
+      if (editing() && !visibleRow(bounds)) continue;
       box.min.fromArray(bounds.min);
       box.max.fromArray(bounds.max);
       if (!ray.ray.intersectBox(box, hit)) continue;
@@ -233,6 +239,54 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
       if (distance < closest) { result = id; closest = distance; }
     }
     return result;
+  }
+  function dropTarget(id, start, current) {
+    const { modules, rows } = model.userData.plan;
+    const m = modules[id];
+    const dx = current[0] - start[0], dy = current[1] - start[1];
+    if (!m.key) {
+      const delta = Math.round(displacement(dx, dy));
+      if (id === 'tall') return Math.abs(delta) > 120 ? delta : null;
+      const { value, min, max } = m.fields.center;
+      return T.MathUtils.clamp(value + delta, min, max) - value;
+    }
+    const hit = moduleAt(...current);
+    if (hit && modules[hit].key === m.key) return hit;
+    // A short cabinet can be below the pointer. Project the drag onto
+    // the row axis to keep it reachable even when the heights differ.
+    const axis = ['main', 'upper', 'base'].includes(m.key) ? 0 : 2;
+    const vector = new T.Vector3().setComponent(axis, 1).project(camera).sub(new T.Vector3().project(camera));
+    const delta = (dx * vector.x + dy * vector.y) / Math.max(0.002, vector.x ** 2 + vector.y ** 2);
+    const at = (m.min[axis] + m.max[axis]) / 2 + delta;
+    return rows[m.key].ids.find(key => at >= modules[key].min[axis] && at <= modules[key].max[axis]);
+  }
+  function drawDrop() {
+    const { modules, overall } = model.userData.plan;
+    const target = modules[framing.drop] ?? modules[framing.module];
+    const offset = framing.module === 'tall'
+      ? (framing.drop > 0 ? overall.max[0] - target.max[0] : overall.min[0] - target.min[0])
+      : framing.module === 'block' ? framing.drop / 1000 : 0;
+    const ctx = overlay.getContext('2d');
+    ctx.save();
+    ctx.resetTransform();
+    if (!framing.measure) ctx.clearRect(0, 0, overlay.width, overlay.height);
+    const points = Array.from({ length: 8 }, (_, i) => {
+      const p = new T.Vector3(...target.min.map((n, j) => i & (1 << j) ? target.max[j] : n));
+      p.x += offset;
+      p.project(camera);
+      return [(1 + p.x) * overlay.width / 2, (1 - p.y) * overlay.height / 2];
+    });
+    ctx.lineWidth = 2 * overlay.width / canvas.clientWidth;
+    ctx.strokeStyle = '#08745a';
+    ctx.fillStyle = '#29dba944';
+    for (const face of [[4, 5, 7, 6], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]]) {
+      ctx.beginPath();
+      for (const i of face) ctx.lineTo(...points[i]);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
   }
   function png() {
     if (!framing.measure) return canvas.toDataURL('image/png');
@@ -308,7 +362,7 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
   }
   return {
     software: !context,
-    select, rebuild, pick, toggle, move, displacement, moduleAt, png, kitchenPlan,
+    select, rebuild, pick, toggle, move, displacement, moduleAt, dropTarget, png, kitchenPlan,
     wardrobePlan, sectionAt, focusSection, reposition,
     isOpen(type) {
       const group = parts().filter(p => p.userData.type === type);

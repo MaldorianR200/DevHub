@@ -1499,7 +1499,7 @@ dialog::backdrop {
     transition: none !important;
   }
 }
-#section-tools {
+#section-tools, #row-tools {
   position: absolute;
   display: flex;
   align-items: center;
@@ -1514,18 +1514,37 @@ dialog::backdrop {
   box-shadow: var(--shadow);
   white-space: nowrap;
 }
-#section-tools button {
+#section-tools button, #row-tools button {
   height: 36px;
   padding: 0 clamp(6px, 2vw, 13px);
   font-size: clamp(12px, 3.4vw, 14px);
   font-weight: 560;
   border-radius: 18px;
 }
-#section-tools button:hover { background: var(--soft); }
-#remove-item { display: grid; place-items: center; min-width: 36px; color: #d54b43; }
-#remove-item:disabled { color: var(--muted); opacity: .45; cursor: default; }
-#section-tools svg { width: 18px; }
-#large.sections #module-done { top: 0; bottom: auto; }
+#section-tools button:hover, #row-tools button:enabled:hover { background: var(--soft); }
+#remove-item, #remove-unit { display: grid; place-items: center; min-width: 36px; color: #d54b43; }
+#remove-item:disabled, #row-tools button:disabled { color: var(--muted); opacity: .45; cursor: default; }
+#section-tools svg, #row-tools svg { width: 18px; pointer-events: none; }
+#large #module-done { top: 0; bottom: auto; left: 0; min-height: 40px; }
+#row-tools {
+  touch-action: manipulation;
+  top: 0;
+  bottom: auto;
+  right: 0;
+  left: auto;
+  transform: none;
+}
+#row-tools button { display: grid; place-items: center; padding-inline: 9px; min-width: 36px; }
+#row-tools #add-unit { padding-inline: 12px; }
+#row-tools #unit-prev { border-left: 1px solid var(--line); border-radius: 0; }
+#restore-unit { font-size: 14px; font-weight: 550; color: var(--blue); margin-bottom: 10px; }
+#large:has(#row-tools:not([hidden])) #scene-notice { top: 48px; bottom: auto; }
+@media (max-width: 380px), (max-height: 640px) {
+  #large #module-done { padding: 5px 8px; font-size: 12px; }
+  #large #module-done svg { display: none; }
+  #row-tools button { min-width: 30px; padding-inline: 5px; font-size: 12px; }
+  #row-tools #add-unit { padding-inline: 6px; }
+}
 #large.sections #reset { bottom: 48px; right: 0; }
 #item-options { border-block: 1px solid var(--line); margin-bottom: 10px; }
 #item-options select { margin-block: 10px; }
