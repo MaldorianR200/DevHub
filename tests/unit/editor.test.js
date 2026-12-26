@@ -146,14 +146,40 @@ test('Смена типа не дублирует ящик, перенесённ
   assert.equal(restored.configure('main1', 'replace', 'oven'), null);
 });
 
-test('Тип сохраняется при вставке секции и развороте торца гардеробной', () => {
+test('Боковые шкафы оставляют открытыми все секции заднего ряда гардеробной', () => {
+  const settings = { layout: 'walkin', width: 3650, height: 2700, depth: 680 };
+  const original = wardrobePlan(settings);
+  const added = original.configure('main0', 'add', 'storage');
+  for (const sections of [null, added.data]) {
+    const { minWidth } = wardrobePlan({ ...settings, sections });
+    for (const width of [minWidth, 3650, 3800]) for (const depth of [450, 680, 800]) {
+      const { rows, modules, overall } = wardrobePlan({ ...settings, sections, width, depth });
+      const left = Math.max(...rows.left.ids.map(id => modules[id].max[0]));
+      const right = Math.min(...rows.right.ids.map(id => modules[id].min[0]));
+      assert.equal(Math.round((overall.max[0] - overall.min[0]) * 1000), width);
+      for (const id of rows.main.ids) {
+        const m = modules[id];
+        assert.ok(m.width >= 320);
+        assert.ok(m.min[0] > left && m.max[0] < right, id);
+      }
+    }
+  }
+});
+
+test('Крайние секции гардеробной сохраняют направление ряда при вставке и перестановке', () => {
   const plan = sections => wardrobePlan({ layout: 'walkin', width: 3650, height: 2700, depth: 800, sections });
   const original = plan();
   const added = original.configure('right2', 'add', 'storage');
   const next = plan(added.data);
-  assert.equal(next.modules[added.selected].turned, true);
   const moved = plan(next.rows.right.arrange(added.selected, 'move', 'right0').data);
-  assert.equal(moved.modules[added.selected].turned, false);
+  for (const { rows, modules } of [original, next, moved]) {
+    for (const row of [rows.left, rows.right]) {
+      const end = modules[row.ids.at(-1)];
+      assert.equal(end.width, row.widths.at(-1));
+      assert.equal(end.depth, 800);
+      assert.equal(Math.round((end.max[2] - end.min[2]) * 1000), end.width);
+    }
+  }
   assert.equal(moved.modules[added.selected].variant, 'storage');
   assert.deepEqual(moved.modules[added.selected].items, next.modules[added.selected].items);
   assert.equal(sum(moved.rows.right.widths), sum(original.rows.right.widths));

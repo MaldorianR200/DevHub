@@ -56,7 +56,7 @@ export function cabinetRows(saved, maxWidth) {
         data.counter = (saved.counter ?? 0) + 1;
         selected = key + '-' + data.counter;
         const copy = action === 'duplicate';
-        const at = copy && target.before ? index : Math.min(index + 1, fixedEnd ? n - 1 : n);
+        const at = Math.min(index + 1, fixedEnd ? n - 1 : n);
         order.splice(at, 0, selected);
         sizes.splice(at, 0, copy ? target.width : Math.round(total / (n + 1)));
         if (copy) locked.push(index, index + 1);

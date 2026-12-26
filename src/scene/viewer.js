@@ -16,7 +16,10 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
     renderer.shadowMap.type = T.PCFSoftShadowMap;
   }
   const scene = new T.Scene();
-  const camera = new T.OrthographicCamera(-3.45, 3.45, 2.76, -2.76, 0.1, 40);
+  const ortho = new T.OrthographicCamera(-3.45, 3.45, 2.76, -2.76, 0.1, 40);
+  const perspective = new T.PerspectiveCamera(52, 1.25, 0.1, 40);
+  const halfView = Math.tan(T.MathUtils.degToRad(perspective.fov / 2)) * perspective.aspect;
+  let camera = ortho;
   const sky = new T.HemisphereLight(0xfffaff, 0xe7e2e1, 1.63);
   const sun = new T.DirectionalLight(0xfff8ec, 2.12);
   sun.position.set(4, 7, 5);
@@ -53,7 +56,6 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
   // Скрываем ряды, которые заслоняют выбранную секцию в углу. При виде сверху оставляем все ряды.
   function visibleRow(m) {
     if (pitch > 1.2 || m.id === framing.module) return true;
-    if (m.turned) return model.userData.plan.modules[framing.module]?.turned || Math.abs(yaw) > 0.28;
     return !m.side || -m.side * yaw > 0.28;
   }
   const selectedMaterial = new T.MeshBasicMaterial({ color: 0x397aff });
@@ -62,10 +64,17 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
   materials.set('activeCase', activeCase);
   function showContents() {
     const edit = editing();
+    // Когда камера выходит за край прохода, ближний ряд заслоняет дальний.
+    const { modules, inset } = model.userData.plan;
+    const outside = camera === perspective
+      ? Math.abs(camera.position.x) > (settings.width / 2 - inset) / 1000
+      : Math.abs(yaw) > 0.1;
+    const cut = settings.layout === 'walkin' && pitch < 1.2 && outside ? Math.sign(yaw) : 0;
     for (const group of parts()) {
       const { type, moduleId, item } = group.userData;
-      const m = model.userData.plan.modules[moduleId];
-      group.visible = !edit || (!!m && visibleRow(m) && !['door', 'panel', 'decor'].includes(type));
+      const m = modules[moduleId];
+      group.visible = edit ? !!m && visibleRow(m) && !['door', 'panel', 'decor'].includes(type)
+        : !cut || (m?.side !== cut && group.name !== 'ceiling');
       if (type === 'case') {
         for (const mesh of group.children) {
           mesh.userData.original ??= mesh.material;
@@ -85,31 +94,67 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
     }
   }
   function draw() {
-    if (kind === 'wardrobe') showContents();
-    const height = kind === 'kitchen' ? 1.31 : 1.29;
+    // Из прохода видны обе боковые стенки. Для чертежей и перетаскивания
+    // секций оставляем ортографическую проекцию с постоянным масштабом.
+    const interior = settings.layout === 'walkin' && !editing() && !framing.measure &&
+      framing.view !== 'front' && framing.view !== 'top';
+    camera = interior ? perspective : ortho;
+    // На чертеже нужен больший наклон, чтобы поместилась подпись глубины.
+    const elevation = settings.layout === 'walkin' && framing.measure && framing.view === 'default'
+      ? 0.23 : pitch;
+    const { min, max } = model.userData.plan.overall;
+    const height = interior ? max[1] * 0.45 : kind === 'kitchen' ? 1.31 : 1.29;
     const linear = settings.layout === 'linear';
     const centerZ = linear ? -0.86 : 0;
     const scale = linear ? 1.14 : kind === 'kitchen' ? 1
       : ['corner', 'walkin'].includes(settings.layout) ? 1.02 : 1.16;
     // Плавно меняем масштаб вблизи вида спереди и сверху, чтобы при повороте камера не прыгала.
-    const flat = Math.max(0, 1 - pitch / 0.28, (pitch - 1) / (Math.PI / 2 - 1));
-    const oblique = scale / (1 + Math.max(0, pitch - 0.415) * 0.42);
-    camera.zoom = framing.scale * T.MathUtils.lerp(oblique, kind === 'kitchen' ? 1.23 : 1.31, flat);
-    const { min, max } = model.userData.plan.overall;
+    const flat = Math.max(0, 1 - elevation / 0.28, (elevation - 1) / (Math.PI / 2 - 1));
+    const oblique = scale / (1 + Math.max(0, elevation - 0.415) * 0.42);
+    ortho.zoom = framing.scale * T.MathUtils.lerp(oblique, kind === 'kitchen' ? 1.23 : 1.31, flat);
     if (kind === 'kitchen') {
       const k = Math.max(1, (max[0] - min[0]) / 4.84, max[1] / 2.8, (max[2] - min[2]) / 3.3);
       camera.zoom /= k;
     }
     if (framing.measure) camera.zoom *= 0.84;
     for (const child of model.children) if (child.name === 'pendant') child.visible = pitch < 1.25;
+    // У входа кадр ограничивают фасады боковых секций. При повороте
+    // отводим камеру, чтобы показать комнату целиком и не пройти сквозь шкаф.
+    const overview = Math.max(T.MathUtils.smoothstep(Math.abs(yaw), 0, 0.8),
+      T.MathUtils.smoothstep(pitch, 0.1, 0.75));
+    let distance = 10;
+    if (interior) {
+      const halfAisle = max[0] - model.userData.plan.inset / 1000;
+      // Оставляем по 12 см за краями фасадов и включаем в кадр пол под ящиками.
+      const halfWidth = Math.max(halfAisle + 0.12, height * perspective.aspect);
+      const entrance = max[2] + halfWidth / halfView;
+      distance = T.MathUtils.lerp(entrance / Math.min(1, framing.scale), 6, overview);
+    }
     camera.position.set(
-      10 * Math.sin(yaw) * Math.cos(pitch),
-      height + 10 * Math.sin(pitch),
-      centerZ + 10 * Math.cos(yaw) * Math.cos(pitch),
+      distance * Math.sin(yaw) * Math.cos(elevation),
+      height + distance * Math.sin(elevation),
+      centerZ + distance * Math.cos(yaw) * Math.cos(elevation),
     );
     camera.lookAt(0, height, centerZ);
-    // Окно 2 × 2 позволяет задавать сдвиг в тех же координатах, что и луч выбора детали.
-    camera.setViewOffset(2, 2, -framing.x, framing.y, 2, 2);
+    if (kind === 'wardrobe') showContents();
+    if (interior) camera.zoom = framing.scale;
+    if (interior && overview > 0) {
+      // В перспективе ближайший угол пола при повороте может выйти за кадр.
+      camera.zoom = 1;
+      camera.clearViewOffset();
+      camera.updateMatrixWorld();
+      const p = new T.Vector3();
+      let extent = 0;
+      const { min, max } = model.userData.bounds;
+      for (const x of [min.x, max.x]) for (const z of [min.z, max.z]) for (const y of [min.y, max.y]) {
+        p.set(x, y, z).project(camera);
+        extent = Math.max(extent, Math.abs(p.x), Math.abs(p.y));
+      }
+      camera.zoom = framing.scale * T.MathUtils.lerp(1, 0.96 / extent, overview);
+    }
+    // Сдвиг задаём в тех же координатах, что и луч выбора детали.
+    const viewWidth = interior ? 2.5 : 2;
+    camera.setViewOffset(viewWidth, 2, -framing.x * viewWidth / 2, framing.y, viewWidth, 2);
     renderer.render(scene, camera);
     if (overlay) {
       overlay.hidden = !framing.measure && !framing.drop;
@@ -140,7 +185,7 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
     if (settings.layout === 'lshape') { yaw = 0.68; pitch = 0.49; }
     if (settings.layout === 'ushape') { yaw = 0.27; pitch = 0.56; }
     if (settings.layout === 'corner') { yaw = 0.64; pitch = 0.42; }
-    if (settings.layout === 'walkin') { yaw = 0.15; pitch = 0.52; }
+    if (settings.layout === 'walkin') { yaw = 0; pitch = 0; }
     if (framing.view === 'front') { yaw = 0; pitch = 0; }
     if (framing.view === 'top') { yaw = 0; pitch = Math.PI / 2 - 0.00001; }
   }
@@ -155,6 +200,7 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
   function rebuild() {
     release();
     model = makeRoom(kind, settings, materials, !context);
+    if (settings.layout === 'walkin') model.userData.bounds = new T.Box3().setFromObject(model);
     scene.add(model);
     const names = new Set(parts().map(p => p.name));
     for (const name of settings.open) if (!names.has(name)) settings.open.delete(name);
@@ -200,7 +246,7 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
     const tolerance = 1000 * 6.9 * 10 / (canvas.clientWidth * camera.zoom);
     for (const m of Object.values(model.userData.plan.modules)) {
       if (!visibleRow(m)) continue;
-      const lateral = m.side && !m.turned;
+      const lateral = m.side !== 0;
       const axis = lateral ? 'x' : 'z', across = lateral ? 'z' : 'x';
       const i = lateral ? 2 : 0;
       const plane = lateral ? (m.side < 0 ? m.max[0] : m.min[0]) : m.max[2];
@@ -229,8 +275,8 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
     return result;
   }
   function focusSection(id) {
-    const { side, turned } = model.userData.plan.modules[id];
-    yaw = side && !turned ? -side * 1.44 : 0.15;
+    const { side } = model.userData.plan.modules[id];
+    yaw = side ? -side * 1.44 : settings.layout === 'walkin' ? 0 : 0.15;
     pitch = 0.12;
   }
   // В списке можно выбрать и тот фасад, который сейчас обращён от камеры.
@@ -371,7 +417,9 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
   // Проецируем метровый отрезок оси X на экран. По нему переводим движение
   // указателя в миллиметры с учётом текущего ракурса и масштаба.
   function displacement(dx, dy) {
-    const axis = new T.Vector3(1, 0, 0).project(camera).sub(new T.Vector3().project(camera));
+    const origin = camera === perspective ? parts().find(p => p.userData.type === 'move').position.clone()
+      : new T.Vector3();
+    const axis = new T.Vector3(1, 0, 0).add(origin).project(camera).sub(origin.project(camera));
     return 1000 * (dx * axis.x + dy * axis.y) / Math.max(0.002, axis.x ** 2 + axis.y ** 2);
   }
   function dispose() {

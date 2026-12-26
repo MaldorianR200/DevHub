@@ -1,6 +1,6 @@
 import { Matrix4, Vector3 } from 'three';
 
-// Если WebGL недоступен, рисуем те же треугольники в Canvas 2D с той же ортографической камерой.
+// Если WebGL недоступен, рисуем те же треугольники в Canvas 2D с той же камерой.
 // В буфере глубины храним ближайшую к камере точку для каждого пикселя.
 export function softwareRenderer(canvas) {
   const context = canvas.getContext('2d', { alpha: true });

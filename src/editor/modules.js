@@ -88,7 +88,6 @@ export function bindModules({ interact, edit, cancelRender, syncControls, notice
     }
     session.viewer.rebuild();
     if (action === 'duplicate') {
-      if (m.turned) faceSection(selected);
       notice(session.kind === 'kitchen' ? 'Модуль скопирован' : 'Секция скопирована');
     }
     syncControls();

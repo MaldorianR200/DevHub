@@ -231,6 +231,13 @@ async function checkKitchens(page, choose) {
       renders.add(await page.evaluate(() => document.querySelector('canvas').toDataURL('image/jpeg', 0.35)));
       await page.screenshot({ path: 'checks/' + type + '.jpg', quality: 90 });
       assert.equal(await page.isVisible(doors), type !== 'walkin');
+      if (type === 'walkin') {
+        // В начальном ракурсе с каждой стороны доступны оба ящика.
+        const drawersAtEntry = await page.evaluate(() => [-0.66, 0.66].flatMap(x =>
+          [-0.55, -0.8].map(y => DevHub.session.viewer.pick(x, y)?.name)));
+        assert.deepEqual(drawersAtEntry, ['drawer-left2-v0-1', 'drawer-left2-v0-0',
+          'drawer-right2-v0-1', 'drawer-right2-v0-0']);
+      }
       if (type === 'corner') await page.click('[data-finish="walnut"]');
       if (type === 'sliding') {
         await page.click(drawers);

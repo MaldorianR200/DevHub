@@ -21,7 +21,11 @@ export const selectedLayout = { kitchen: 'island', wardrobe: 'straight' };
 export const saved = { kitchen: {}, wardrobe: {} };
 export const state = {};
 export function defaults() {
-  if (session.kind === 'wardrobe') return { width: 3650, height: 2700, depth: 800, finish: 'graphite', shift: 800, drawers: 3, sections: null };
+  if (session.kind === 'wardrobe') {
+    const walkIn = selectedLayout.wardrobe === 'walkin';
+    return { width: 3650, height: 2700, depth: walkIn ? 680 : 800,
+      finish: walkIn ? 'linen' : 'graphite', shift: walkIn ? 0 : 800, drawers: 3, sections: null };
+  }
   return { finish: 'mixed', worktop: 'white', backsplash: 'light', sizes: null,
     shift: selectedLayout.kitchen === 'island' ? 650 : 40 };
 }

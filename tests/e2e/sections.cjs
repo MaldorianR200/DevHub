@@ -80,6 +80,18 @@ async function checkSections(browser, url = pathToFileURL('index.html').href, mo
       await press('#kitchen-size summary');
       await page.waitForSelector('#section-tools:visible');
     }
+    if (layout === 'walkin') {
+      // Крайняя секция и её соседка должны открываться в одном ракурсе.
+      // Проверяем обе половины каждой секции с левой и правой стороны.
+      for (const [row, sign] of [['left', -1], ['right', 1]]) {
+        for (const index of [1, 2]) {
+          await page.selectOption('#module-list', row + index);
+          const hits = await page.evaluate(sign => [0, 0.1, 0.2, 0.3].map(x =>
+            DevHub.session.viewer.pick(sign * x, 0)?.userData.moduleId), sign);
+          assert.deepEqual(hits, [row + 1, row + 1, row + 2, row + 2]);
+        }
+      }
+    }
     await page.selectOption('#module-list', section);
     assert.equal(Object.keys((await read()).modules).length, count);
     for (const [key, value] of [['width', 780], ['height', 2300], ['depth', 620]])

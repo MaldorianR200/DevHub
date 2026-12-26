@@ -462,13 +462,23 @@ export function makeRoom(kind, settings, materials, lightweight = false) {
     const wings = walkIn || settings.layout === 'corner';
     const sliding = settings.layout === 'sliding';
     const back = wings ? -1.66 : -1.04;
-    floor(4.56, wings ? 3.86 : 2.58);
-    box(chalk, 0, 1.43, back - 0.064, 4.56, 2.86, 0.112);
+    const roomWidth = walkIn ? 4.08 : 4.56;
+    floor(roomWidth, wings ? 3.86 : 2.58);
+    box(chalk, 0, 1.43, back - 0.064, roomWidth, 2.86, 0.112);
     const plan = room.userData.plan = wardrobePlan(settings);
     const facade = finishes[settings.finish];
-    const panel = settings.finish === 'walnut' ? walnut : oak;
-    const half = settings.width / 2000;
-    if (walkIn) box(0xddd3c6, 0, 0.008, 0.37, 2 * half - settings.depth / 500 - 0.08, 0.012, 1.68);
+    const panel = settings.finish === 'walnut' ? walnut : walkIn ? chalk : oak;
+    if (walkIn) {
+      const opening = (settings.width - 2 * plan.inset) / 1000;
+      box(0xddd3c6, 0, 0.008, 0.37, opening - 0.16, 0.012, 1.68);
+      // Односторонняя плоскость закрывает просвет над шкафами изнутри.
+      // Сверху она прозрачна и не мешает разглядывать планировку.
+      const front = plan.overall.max[2];
+      const ceiling = part('decor', [0, 0, 0], 0, () =>
+        add(new T.PlaneGeometry(settings.width / 1000, front - back), chalk,
+          0, 2.86, (front + back) / 2, Math.PI / 2), 'ceiling');
+      for (const mesh of ceiling.children) mesh.castShadow = mesh.receiveShadow = false;
+    }
 
     // Собираем секцию в локальных координатах. Затем поворачиваем её к проходу
     // вместе с петлями и направляющими ящиков.
@@ -483,11 +493,18 @@ export function makeRoom(kind, settings, materials, lightweight = false) {
       const { hinged, endFinish } = m;
       const sign = side || (index < ids.length / 2 ? -1 : 1);
       part('case', [0, 0, 0], 0, () => {
-        box(walnut, 0, h / 2, -d / 2 + 0.012, w, h, 0.024);
+        box(walkIn ? 0xc6b7a6 : walnut, 0, h / 2, -d / 2 + 0.012, w, h, 0.024);
         for (const dir of [-1, 1])
           box(panel, dir * (w / 2 - 0.01), h / 2, 0, 0.02, h, d - 0.068);
         for (const y of [0.068, h - 0.02])
           box(panel, 0, y, 0, w - 0.042, 0.04, d - 0.068);
+        if (walkIn) box(panel, 0, 0.024, front - 0.07, w, 0.048, 0.018);
+      });
+      if (walkIn && !side && end) part('decor', [0, 0, 0], 0, () => {
+        const span = plan.inset / 1000;
+        const x = sign * (w + span) / 2;
+        box(panel, x, h - 0.02, 0, span, 0.04, d - 0.068);
+        box(panel, x, h / 2, front - 0.03, span, h, 0.024);
       });
       if (sliding) {
         const z = settings.depth / 1000 - d / 2 + (end ? 0.042 : 0.102);
@@ -514,7 +531,7 @@ export function makeRoom(kind, settings, materials, lightweight = false) {
       for (const item of items) {
         const y = item.y / 1000, name = item.type + '-' + item.id;
         const group = item.type === 'drawer'
-          ? drawer(settings.finish === 'graphite' ? chalk : facade, 0, y, front - (hinged && !sliding ? 0.065 : 0),
+          ? drawer(!walkIn && settings.finish === 'graphite' ? chalk : facade, 0, y, front - (hinged && !sliding ? 0.065 : 0),
             w - 0.058, item.h / 1000, (inside - (hinged ? 0.065 : 0)) * 0.92, true, name)
           : part(item.type, [0, y, 0], 0, () => {
             if (item.type === 'rail') cyl(steel, 0, y, 0, 0.019, w - 0.042, 0.019, 0, Math.PI / 2);
@@ -535,14 +552,17 @@ export function makeRoom(kind, settings, materials, lightweight = false) {
           const floor = below ? (below.y + below.h / 2) / 1000 : 0.088;
           const length = y - floor - 0.23;
           if (length < 0.14) continue;
-          for (let i = 0; i < 8; i++) {
-            const x = (i - 3.5) * (w - 0.08) / 8;
-            const color = [milk, 0x738ba0, 0xada294, 0x3a4554][i % 4];
+          const count = walkIn ? Math.min(8, Math.floor(w / 0.1)) : 8;
+          for (let i = 0; i < count; i++) {
+            const x = (i - (count - 1) / 2) * (w - 0.08) / count;
+            const color = walkIn ? [0x403e40, 0x7b6e65, milk, 0xc6b7a6, 0xa49586, 0x59606a, 0x343840, milk][(i + m.index * 2) % 8]
+              : [milk, 0x738ba0, 0xada294, 0x3a4554][i % 4];
+            const drop = walkIn ? length * (1 - (i % 3) * 0.065) : length;
             tube(black, [[x, y + 0.02, -0.026], [x, y, 0.044], [x, y - 0.082, 0],
               [x, y - 0.16, inside * 0.32]], 0.011);
-            box(color, x, y - 0.15 - length / 2, 0, (w - 0.09) / 8, length, inside * 0.74, 0.03);
-            box(color, x, y - 0.15 - length / 3, inside * 0.36,
-              (w - 0.11) / 8, length * 0.67, 0.1, 0.03, 0, -0.06);
+            box(color, x, y - 0.15 - drop / 2, 0, (w - 0.09) / count, drop, inside * 0.74, 0.03);
+            box(color, x, y - 0.15 - drop / 3, inside * 0.36,
+              (w - 0.11) / count, drop * 0.67, 0.1, 0.03, 0, -0.06);
           }
         }
         const levels = items.filter(item => item.type === 'shelf').map(item => (item.y + item.h / 2) / 1000);
@@ -557,7 +577,7 @@ export function makeRoom(kind, settings, materials, lightweight = false) {
               w * 0.64, 0.08, inside * 0.76, 0.032);
         }
       });
-      const angle = m.turned ? 0 : -side * Math.PI / 2;
+      const angle = -side * Math.PI / 2;
       orient(first, angle, (min[0] + max[0]) / 2, (min[2] + max[2]) / 2);
     }
     moduleId = null;

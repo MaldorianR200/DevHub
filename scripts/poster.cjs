@@ -22,7 +22,8 @@ const fs = require('node:fs');
           else if (['linear', 'lshape', 'ushape'].includes(id)) {
             viewer.select('kitchen', { layout: id, shift: 40, open: new Set() });
           } else viewer.select('wardrobe', {
-            layout: id, width: 3650, height: 2700, depth: 800, finish: 'graphite', shift: 800, open: new Set(),
+            layout: id, width: 3650, height: 2700, depth: id === 'walkin' ? 680 : 800,
+            finish: id === 'walkin' ? 'linen' : 'graphite', shift: id === 'walkin' ? 0 : 800, open: new Set(),
           });
           if (num === 1) return canvas.toDataURL();
           const { sun, sky } = viewer;

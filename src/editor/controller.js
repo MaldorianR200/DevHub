@@ -39,7 +39,7 @@ function stepHistory(direction) {
       if (!section) framing.item = null;
       else if (section.id !== framing.module) {
         const current = plan.modules[framing.module];
-        if (section.key !== current.key || section.turned !== current.turned) faceSection(section.id);
+        if (section.key !== current.key) faceSection(section.id);
         framing.module = section.id;
       }
     }
