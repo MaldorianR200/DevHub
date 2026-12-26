@@ -100,7 +100,9 @@ function syncControls() {
   $('#undo').disabled = !timeline().undo.length;
   $('#redo').disabled = !timeline().redo.length;
   $('#splash-option').hidden = !kitchen;
-  $('#drawer-option').hidden = kitchen || sections || !!options.sections?.main1?.items || (wardrobe && !wardrobe.modules.main1);
+  const combined = wardrobe?.modules.main1;
+  $('#drawer-option').hidden = sections || combined?.variant !== 'combined';
+  if (combined) $('#drawer-option h3').textContent = 'Ящики в секции ' + (combined.index + 1);
   if (kitchen) $('#backsplash').value = options.backsplash;
   for (const b of $$('[data-drawers]'))
     b.setAttribute('aria-pressed', String(+b.dataset.drawers === options.drawers));
@@ -225,7 +227,7 @@ function load() {
       loadFailed = false;
       syncHint();
       const script = document.createElement('script');
-      script.src = 'assets/js/viewer.js?v=9';
+      script.src = 'assets/js/viewer.js?v=10';
       script.onload = resolve;
       script.onerror = () => {
         script.remove();

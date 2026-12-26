@@ -517,13 +517,17 @@ export function makeRoom(kind, settings, materials, lightweight = false) {
       }
       // Декор расставлен под типовое наполнение. После правки секции убираем его,
       // чтобы одежда и коробки не пересекали перемещённые полки.
-      if (!settings.sections?.[id]?.items) part('decor', [0, 0, 0], 0, () => {
-        const top = items.at(-1).y / 1000;
-        if (walkIn || side) box(strip, 0, top - 0.027, front - 0.06, w - 0.04, 0.012, 0.02);
-        const rail = items.find(item => item.type === 'rail');
-        if (rail) {
+      if (m.variant !== 'custom' && m.variant !== 'drawers') part('decor', [0, 0, 0], 0, () => {
+        const top = items.at(-1);
+        if ((walkIn || side) && top.type === 'shelf')
+          box(strip, 0, top.y / 1000 - 0.027, front - 0.06, w - 0.04, 0.012, 0.02);
+        for (const [index, rail] of items.entries()) {
+          if (rail.type !== 'rail') continue;
           const y = rail.y / 1000;
-          const length = y - 0.32 - (side ? 0 : h * 0.279);
+          const below = items[index - 1];
+          const floor = below ? (below.y + below.h / 2) / 1000 : 0.088;
+          const length = y - floor - 0.23;
+          if (length < 0.14) continue;
           for (let i = 0; i < 8; i++) {
             const x = (i - 3.5) * (w - 0.08) / 8;
             const color = [milk, 0x738ba0, 0xada294, 0x3a4554][i % 4];
@@ -534,10 +538,11 @@ export function makeRoom(kind, settings, materials, lightweight = false) {
               (w - 0.11) / 8, length * 0.67, 0.1, 0.03, 0, -0.06);
           }
         }
-        const levels = rail ? [top + 0.02] : [0.088, ...items.map(item => (item.y + item.h / 2) / 1000)];
+        const levels = items.filter(item => item.type === 'shelf').map(item => (item.y + item.h / 2) / 1000);
+        if (items[0].type === 'shelf') levels.unshift(0.088);
         for (const [i, y] of levels.entries()) {
           if ((levels[i + 1] ?? h - 0.04) - y < 0.28) continue;
-          if (rail || i === 2 || (end && !side)) {
+          if (levels.length === 1 || i === 2 || (end && !side)) {
             box(0xd2c4b1, 0, y + 0.115, 0, w * 0.74, 0.23, inside * 0.82, 0.013);
             box(black, 0, y + 0.12, inside * 0.41, 0.13, 0.035, 0.01);
           } else for (let j = 0; j < 3; j++)

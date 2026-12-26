@@ -10,14 +10,14 @@
     />
     <link rel="icon" href="assets/icons/mark.svg" />
 
-    <link rel="stylesheet" href="styles/base.css?v=9" />
-    <link rel="stylesheet" href="styles/showroom.css?v=9" />
-    <link rel="stylesheet" href="styles/portfolio.css?v=9" />
-    <link rel="stylesheet" href="styles/editor.css?v=9" />
-    <link rel="stylesheet" href="styles/responsive.css?v=9" />
-    <link rel="stylesheet" href="styles/sections.css?v=9" />
+    <link rel="stylesheet" href="styles/base.css?v=10" />
+    <link rel="stylesheet" href="styles/showroom.css?v=10" />
+    <link rel="stylesheet" href="styles/portfolio.css?v=10" />
+    <link rel="stylesheet" href="styles/editor.css?v=10" />
+    <link rel="stylesheet" href="styles/responsive.css?v=10" />
+    <link rel="stylesheet" href="styles/sections.css?v=10" />
     <link rel="stylesheet" href="styles/print.css" media="print" />
-    <script defer src="assets/js/app.js?v=9"></script>
+    <script defer src="assets/js/app.js?v=10"></script>
   </head>
   <body>
     <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="symbols">
@@ -121,7 +121,7 @@
                    При экспорте снимка совмещаем его с изображением модели. -->
               <canvas id="measurements" role="img" hidden></canvas>
               <div id="row-tools" role="group" aria-label="Изменить ряд" hidden>
-                <button id="add-unit">+ Модуль</button>
+                <button id="add-unit" aria-haspopup="dialog">+ Модуль</button>
                 <button id="unit-prev" aria-label="Переместить к началу ряда" title="К началу ряда">
                   <svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
                 </button>
@@ -371,7 +371,7 @@
           <div id="module-options" hidden>
             <select id="module-list" aria-label="Модуль кухни"></select>
             <button id="change-unit" aria-haspopup="dialog" hidden>
-              <svg viewBox="0 0 24 24"><path d="M3 7h17l-4-4M21 17H4l4 4"/></svg>Изменить тип модуля
+              <svg viewBox="0 0 24 24"><path d="M3 7h17l-4-4M21 17H4l4 4"/></svg><span>Изменить тип модуля</span>
             </button>
             <p id="module-hint">Выберите модуль на модели или в списке.</p>
             <div id="item-options" hidden>
@@ -456,8 +456,9 @@
       <button class="round close" aria-label="Закрыть"><svg><use href="#close" /></svg></button>
       <h2 id="type-title"></h2>
       <p id="type-target"></p>
+      <p id="type-warning" hidden>Изменится только наполнение. Замену можно отменить.</p>
       <div id="type-grid"></div>
-      <p id="type-limit" hidden>Для недоступных вариантов в ряду не хватает места. Увеличьте длину ряда или удалите соседний модуль.</p>
+      <p id="type-limit" hidden></p>
     </dialog>
   </body>
 </html>

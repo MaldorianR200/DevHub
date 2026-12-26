@@ -102,3 +102,63 @@ test('Угловая вставка остаётся на месте при до
   assert.equal(next.rows.base.ids.at(-2), added.selected);
   assert.equal(next.modules[added.selected].variant, 'shelves');
 });
+
+test('Все варианты наполнения помещаются в низкую и высокую секции без пересечений', () => {
+  for (const layout of Object.keys(layouts.wardrobe)) {
+    const settings = { layout, width: 3650, height: 2800, depth: 800 };
+    const plan = wardrobePlan(settings);
+    for (const m of Object.values(plan.modules)) {
+      for (const variant of m.variants) {
+        const result = plan.configure(m.id, 'replace', variant);
+        const configured = wardrobePlan({ ...settings, sections: result.data });
+        for (const height of [1200, 2800]) {
+          const sections = configured.change(m.id, 'height', height);
+          const next = wardrobePlan({ ...settings, sections }).modules[m.id];
+          assert.equal(next.variant, variant);
+          assert.equal(next.height, height);
+          assert.equal(next.depth, m.depth);
+          assert.equal(next.width, m.width);
+          let floor = 90;
+          for (const item of next.items) {
+            assert.ok(item.y - item.h / 2 - 3 >= floor, variant);
+            floor = item.y + item.h / 2 + 3;
+          }
+          assert.ok(floor <= height - 40);
+        }
+      }
+    }
+  }
+});
+
+test('Смена типа не дублирует ящик, перенесённый в соседнюю секцию', () => {
+  const plan = sections => wardrobePlan({ layout: 'straight', width: 3600, height: 2400, depth: 620, sections });
+  const before = plan();
+  const drawer = before.modules.main1.items[0];
+  const moved = plan(before.update('main1', drawer, 'main2', 1100));
+  assert.equal(moved.modules.main1.variant, 'custom');
+  assert.equal(moved.modules.main2.variant, 'custom');
+  const restored = plan(moved.configure('main1', 'replace', 'combined').data);
+  const ids = Object.values(restored.modules).flatMap(m => m.items.map(i => i.id));
+  assert.equal(ids.length, new Set(ids).size);
+  assert.deepEqual(restored.modules.main2.items, moved.modules.main2.items);
+  assert.ok(restored.modules.main2.items.some(i => i.id === drawer.id));
+  assert.equal(moved.modules.main1.variant, 'custom');
+  assert.equal(restored.configure('main1', 'replace', 'oven'), null);
+});
+
+test('Тип сохраняется при вставке секции и развороте торца гардеробной', () => {
+  const plan = sections => wardrobePlan({ layout: 'walkin', width: 3650, height: 2700, depth: 800, sections });
+  const original = plan();
+  const added = original.configure('right2', 'add', 'storage');
+  const next = plan(added.data);
+  assert.equal(next.modules[added.selected].turned, true);
+  const moved = plan(next.rows.right.arrange(added.selected, 'move', 'right0').data);
+  assert.equal(moved.modules[added.selected].turned, false);
+  assert.equal(moved.modules[added.selected].variant, 'storage');
+  assert.deepEqual(moved.modules[added.selected].items, next.modules[added.selected].items);
+  assert.equal(sum(moved.rows.right.widths), sum(original.rows.right.widths));
+  let current = original;
+  let result;
+  while ((result = current.configure('right0', 'add', 'shelves'))) current = plan(result.data);
+  assert.equal(current.configure('right0', 'add', 'rails'), null);
+});

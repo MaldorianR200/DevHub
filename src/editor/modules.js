@@ -1,4 +1,4 @@
-import { chooseKitchenType } from './kitchen-types.js';
+import { chooseType } from './type-picker.js';
 import { $, $$ } from '../dom.js';
 import { session, state, framing, currentPlan, editingSections } from './session.js';
 import { large, sizePanel } from './elements.js';
@@ -17,7 +17,8 @@ export function bindModules({ interact, edit, cancelRender, syncControls, notice
     const restore = $('#restore-unit');
     restore.hidden = !kitchen || !(s.noBlock || s.noTower);
     restore.textContent = s.noBlock ? '+ Вернуть остров' : '+ Вернуть пенал';
-    $('#change-unit').hidden = !kitchen || !selected?.variants || selected.fixed;
+    $('#change-unit').hidden = !selected?.variants || selected.fixed;
+    $('#change-unit span').textContent = kitchen ? 'Изменить тип модуля' : 'Изменить тип секции';
     if (!selected) return;
     const row = plan.rows[selected.key];
     const title = kitchen ? 'Удалить модуль' : 'Удалить секцию';
@@ -25,7 +26,6 @@ export function bindModules({ interact, edit, cancelRender, syncControls, notice
     $('#remove-unit').setAttribute('aria-label', title);
     $('#remove-unit').disabled = selected.fixed || (!!row && row.ids.length <= row.minCount);
     $('#add-unit').hidden = !row;
-    $('#add-unit').setAttribute('aria-haspopup', kitchen ? 'dialog' : 'false');
     $('#add-unit').textContent = kitchen ? '+ Модуль' : '+ Секция';
     const center = selected.fields.center;
     $('#unit-prev').disabled = row ? selected.fixed || selected.index === 0 : center ? center.value === center.min : !s.towerRight;
@@ -90,9 +90,9 @@ export function bindModules({ interact, edit, cancelRender, syncControls, notice
   $('#restore-unit').onclick = () => arrange('restore');
   function choose(action) {
     const id = framing.module;
-    chooseKitchenType(currentPlan(), id, action, result => arrange(action, null, id, result));
+    chooseType(session.kind, currentPlan(), id, action, result => arrange(action, null, id, result));
   }
-  $('#add-unit').onclick = () => session.kind === 'kitchen' ? choose('add') : arrange('add');
+  $('#add-unit').onclick = () => choose('add');
   $('#change-unit').onclick = () => choose('replace');
   $('#remove-unit').onclick = () => arrange('remove');
   $('#unit-prev').onclick = () => arrange('step', -1);

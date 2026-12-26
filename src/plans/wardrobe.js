@@ -9,17 +9,55 @@ const bottom = 90, cap = 40;
 const byHeight = (a, b) => a.y - b.y;
 const required = items => items.reduce((n, item) => n + 2 * radius(item), bottom + cap);
 
-function initial(id, height, count) {
+export const wardrobeTypes = {
+  shelves: { label: 'С полками', description: '5 полок' },
+  drawers: { label: 'С ящиками', description: '4 ящика внизу' },
+  rails: { label: 'Со штангами', description: '2 уровня для одежды' },
+  hanging: { label: 'Для пальто', description: 'Штанга и полка' },
+  storage: { label: 'Полки и ящики', description: '3 полки и 2 ящика' },
+  combined: { label: 'Комбинированная', description: 'Ящики, штанга и полка' },
+};
+const variants = Object.keys(wardrobeTypes);
+
+function defaultVariant(id) {
+  if (id === 'main1') return 'combined';
+  if (id === 'left1' || id === 'right1') return 'hanging';
+  return 'shelves';
+}
+
+// Пока пользователь не переместил отдельную деталь, пересчитываем раскладку
+// при каждой смене высоты. В истории достаточно сохранить тип секции.
+function initial(prefix, height, variant, count) {
   const items = [];
   const add = (type, y, h = thickness[type]) =>
-    items.push({ id: id + '-' + items.length, type, y: Math.round(y), h });
+    items.push({ id: prefix + '-' + items.length, type, y: Math.round(y), h });
   const top = height * 0.805;
-  if (id === 'main1') {
-    const step = height * 0.279 / count;
-    for (let i = 0; i < count; i++) add('drawer', bottom + (i + 0.5) * step, 2 * Math.floor(step / 2) - 12);
+  function stack(n, step) {
+    for (let i = 0; i < n; i++) add('drawer', bottom + (i + 0.5) * step, 2 * Math.floor(step / 2) - 12);
+  }
+  if (variant === 'drawers') {
+    stack(4, Math.min(280, height * 0.17));
+    return items;
+  }
+  if (variant === 'rails') {
+    add('rail', height * 0.43);
+    add('rail', height * 0.89);
+    return items;
+  }
+  if (variant === 'combined') {
+    stack(count, height * 0.279 / count);
     add('rail', top - 125);
-  } else if (id === 'left1' || id === 'right1') add('rail', top - 125);
-  else for (let i = 1; i <= 4; i++) add('shelf', bottom + (top - bottom) * i / 5);
+  } else if (variant === 'hanging') {
+    add('rail', top - 125);
+  } else if (variant === 'storage') {
+    const step = Math.min(280, height * 0.16);
+    stack(2, step);
+    const first = bottom + 2 * step + 22;
+    add('shelf', first);
+    add('shelf', (first + top) / 2);
+  } else {
+    for (let i = 1; i <= 4; i++) add('shelf', bottom + (top - bottom) * i / 5);
+  }
   add('shelf', top, 40);
   return items;
 }
@@ -84,12 +122,16 @@ export function wardrobePlan(settings) {
       // Вдоль стены они занимают столько места, сколько составляет их глубина.
       const turned = layout === 'walkin' && side !== 0 && index === run.ids.length - 1;
       const d = Math.min(custom.cross ?? depth, depth);
-      const items = custom.items ? fitHeight(custom.items, h) : initial(id, h, settings.drawers ?? 3);
+      const variant = custom.items ? 'custom' : custom.variant ?? defaultVariant(id);
+      const count = id === 'main1' ? settings.drawers ?? 3 : 3;
+      const items = custom.items ? fitHeight(custom.items, h)
+        : initial(id + '-v' + (custom.revision ?? 0), h, variant, count);
+      const label = wardrobeTypes[variant]?.label ?? 'Своё наполнение';
       const x = side ? side < 0 ? left : right - d : start;
       const z = side ? start : back;
       const [along, maxWidth] = run.range(index);
       modules[id] = {
-        id, key, side, turned, index, title: title + ' ' + (index + 1),
+        id, key, side, turned, index, variant, variants, title: title + ' ' + (index + 1) + ' · ' + label,
         width: turned ? d : w, height: h, depth: turned ? w : d, items,
         min: [x / 1000, 0, z / 1000],
         max: [(x + (side ? d : w)) / 1000, h / 1000, (z + (side ? w : d)) / 1000],
@@ -112,6 +154,17 @@ export function wardrobePlan(settings) {
   };
   if (wings) overall.detail = { start: [right / 1000, overall.max[1], back / 1000], depth };
 
+  function configure(id, action, variant) {
+    const m = modules[id];
+    if (!m || !variants.includes(variant)) return null;
+    if (action === 'add') return rows[m.key].arrange(id, 'add', null, { variant });
+    if (action !== 'replace') return null;
+    // Старая полка или ящик могли переехать в другую секцию. Не выдаём
+    // новым деталям их идентификаторы, даже при возврате к прежнему типу.
+    const section = { ...saved[id], variant, revision: (saved[id]?.revision ?? 0) + 1 };
+    delete section.items;
+    return { selected: id, data: { ...saved, [id]: section } };
+  }
   function change(id, key, value) {
     const m = modules[id];
     if (key === (m.turned ? 'depth' : 'width')) return rows[m.key].resize(m.index, value);
@@ -137,5 +190,5 @@ export function wardrobePlan(settings) {
   const minWidth = Math.max(2400, rows.main.required);
   const maxDepth = wings ? Math.min(800, 2710 - Math.max(rows.left.required, rows.right?.required ?? 0),
     depth + Math.floor((width - rows.main.required) / (layout === 'walkin' ? 2 : 1))) : 800;
-  return { overall, modules, rows, change, update, create, minHeight, minWidth, maxDepth };
+  return { overall, modules, rows, change, configure, update, create, minHeight, minWidth, maxDepth };
 }

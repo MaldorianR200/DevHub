@@ -367,6 +367,8 @@
 #type-picker h2 { font-size: clamp(19px, 4vw, 24px); padding-right: 42px; }
 #type-picker p { font-size: 14px; color: var(--muted); }
 #type-target { margin: 5px 30px 18px 0; }
+#type-warning { margin: -6px 0 16px; }
+#type-grid span { max-width: 100%; overflow-wrap: anywhere; }
 #type-limit { margin-top: 14px; }
 #type-grid {
   display: grid;
@@ -401,4 +403,10 @@
   #type-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
   #type-grid button { padding-block: 9px; min-height: 94px; font-size: 13px; }
   #type-grid svg { height: 34px; margin-bottom: 5px; }
+}
+@media (max-width: 360px) {
+  #type-picker { padding: 14px; }
+  #type-grid button { font-size: 3.55vw; min-height: 88px; padding: 7px 2px; }
+  #type-grid small { font-size: 11px; }
+  #type-picker p { font-size: 13px; }
 }
