@@ -179,11 +179,11 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') menu(false);
 });
 
-// The prerender and WebGL viewer share the same geometry and camera.
+// All rendering modes share the same geometry and camera.
 const model = $('#model'),
-  canvas = $('canvas'),
   poster = $('#poster'),
   reset = $('#reset');
+let canvas = $('canvas');
 const layouts = {
   kitchen: {
     linear: ['Прямая кухня', 'linear'],
@@ -269,6 +269,7 @@ function selectScene(id) {
   poster.src = 'assets/' + file + '.webp';
   poster.alt = title;
   for (const b of $$('[data-scene]')) b.setAttribute('aria-pressed', String(b.dataset.scene === kind));
+  $('#controls').scrollTop = 0;
   syncControls();
   model.style.cursor = unavailable ? 'default' : '';
   const hint = state[kind].layout === 'walkin'
@@ -295,14 +296,35 @@ function load() {
   if (!loading)
     loading = new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = 'assets/viewer.js';
+      script.src = 'assets/viewer.js?v=2';
       script.onload = resolve;
-      script.onerror = reject;
+      script.onerror = () => {
+        script.remove();
+        loading = null;
+        reject(new Error('Viewer download failed'));
+      };
       document.head.append(script);
     });
   return loading;
 }
 const width = () => Math.min(model.clientWidth * Math.min(2, devicePixelRatio), 1500);
+function useSoftwareRenderer() {
+  // A WebGL canvas cannot switch context types, even after context loss.
+  const replacement = canvas.cloneNode(false);
+  canvas.replaceWith(replacement);
+  canvas = replacement;
+  viewer?.dispose();
+  viewer = window.createViewer(canvas, true);
+  active = false;
+}
+function displayModel() {
+  viewer.size(width());
+  viewer.select(kind, state[kind]);
+  active = true;
+  canvas.hidden = false;
+  poster.hidden = true;
+  syncControls();
+}
 async function interact(action) {
   if (unavailable) return;
   const options = state[kind];
@@ -310,17 +332,23 @@ async function interact(action) {
     await load();
     if (unavailable || options !== state[kind]) return;
     if (!active) {
-      viewer ??= window.createViewer(canvas);
-      viewer.size(width());
-      viewer.select(kind, state[kind]);
-      active = true;
-      canvas.hidden = false;
-      poster.hidden = true;
-      syncControls();
+      try {
+        viewer ??= window.createViewer(canvas);
+        displayModel();
+      } catch (error) {
+        if (viewer?.software) throw error;
+        useSoftwareRenderer();
+        displayModel();
+      }
     }
     action?.();
   } catch (error) {
     console.warn('3D:', error);
+    if (!loading) {
+      $('.hint span').textContent = 'Модель не загрузилась. Нажмите «Настроить» ещё раз.';
+      if (large.open) large.close();
+      return;
+    }
     fallback();
   }
 }
@@ -419,7 +447,17 @@ model.addEventListener('keydown', e => {
   if (step) interact(() => rotate(...step));
   if (e.key === 'Home') resetView();
 });
-canvas.addEventListener('webglcontextlost', fallback);
+canvas.addEventListener('webglcontextlost', () => {
+  if (unavailable || viewer?.software) return;
+  try {
+    const visible = active;
+    useSoftwareRenderer();
+    if (visible) displayModel();
+  } catch (error) {
+    console.warn('Canvas 2D:', error);
+    fallback();
+  }
+});
 new ResizeObserver(() => {
   if (active) {
     viewer.size(width());
@@ -437,9 +475,11 @@ reset.onclick = () => {
   model.focus({ preventScroll: true });
 };
 function enlarge() {
+  if (!loading && !unavailable) selectScene(kind);
   large.append($('#showroom'));
   large.showModal();
   large.scrollTop = 0;
+  $('#controls').scrollTop = 0;
   interact();
 }
 $('#enlarge').onclick = enlarge;

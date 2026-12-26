@@ -2,6 +2,7 @@ const { chromium } = require('playwright-core');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const { pathToFileURL } = require('node:url');
+const { checkMobile } = require('./mobile.cjs');
 async function checkFurniture(page, scene) {
   await page.waitForSelector('canvas:visible');
   const image = () => page.evaluate(() => document.querySelector('canvas').toDataURL('image/jpeg', 0.4));
@@ -260,12 +261,25 @@ async function checkKitchens(page, choose) {
     await page.click('[data-scene="kitchen"]');
     await page.screenshot({ path: 'checks/dark.jpg' });
     assert.equal(await page.locator('html.dark').count(), 1);
+    await page.click('#enlarge');
+    await page.click('[data-finish=sage]');
+    await page.click('[data-part=drawer]');
+    assert.ok(await page.evaluate(() => !viewer.software));
+    await page.evaluate(() => document.querySelector('canvas').getContext('webgl2')
+      .getExtension('WEBGL_lose_context').loseContext());
+    await page.waitForFunction(() => active && viewer.software);
+    assert.equal(await page.innerText('#finish-name'), 'Шалфей');
+    assert.ok(await page.evaluate(() => viewer.isOpen('drawer')));
+    await page.click('[data-part=drawer]');
+    assert.ok(await page.evaluate(() => !viewer.isOpen('drawer')));
+    console.log('Lost WebGL context OK');
     assert.deepEqual(errors, []);
+    await checkMobile(browser);
     const fallback = await browser.newPage();
     await fallback.addInitScript(() => {
       const original = HTMLCanvasElement.prototype.getContext;
       HTMLCanvasElement.prototype.getContext = function (name, ...args) {
-        return name.includes('webgl') ? null : original.call(this, name, ...args);
+        return name.includes('webgl') || name === '2d' ? null : original.call(this, name, ...args);
       };
     });
     await fallback.goto(pathToFileURL('index.html').href);

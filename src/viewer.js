@@ -1,10 +1,17 @@
 import * as T from 'three';
 import { makeRoom } from './models';
+import { softwareRenderer } from './software';
 
-function viewer(canvas) {
-  const renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = T.PCFSoftShadowMap;
+function viewer(canvas, software = false) {
+  const attributes = { alpha: true, antialias: true, preserveDrawingBuffer: true };
+  const context = !software && canvas.getContext('webgl2', attributes);
+  const renderer = context
+    ? new T.WebGLRenderer({ canvas, context, ...attributes })
+    : softwareRenderer(canvas);
+  if (context) {
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = T.PCFSoftShadowMap;
+  }
   const scene = new T.Scene();
   const camera = new T.OrthographicCamera(-3.45, 3.45, 2.76, -2.76, 0.1, 40);
   const sky = new T.HemisphereLight(0xfffaff, 0xe7e2e1, 1.63);
@@ -12,7 +19,8 @@ function viewer(canvas) {
   sun.position.set(4, 7, 5);
   sun.castShadow = true;
   Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 0.1, far: 20 });
-  sun.shadow.mapSize.set(1536, 1536);
+  const shadowSize = matchMedia('(pointer: coarse)').matches ? 768 : 1536;
+  sun.shadow.mapSize.set(shadowSize, shadowSize);
   sun.shadow.normalBias = 0.006;
   sun.shadow.bias = -0.00018;
   sun.target.position.set(0, 1, 0);
@@ -67,7 +75,7 @@ function viewer(canvas) {
   }
   function rebuild() {
     release();
-    model = makeRoom(kind, settings, materials);
+    model = makeRoom(kind, settings, materials, !context);
     scene.add(model);
     for (const part of parts()) applyPose(part, Number(settings.open.has(part.name)));
     draw();
@@ -133,9 +141,10 @@ function viewer(canvas) {
       material.dispose();
     }
     sun.shadow.dispose();
-    renderer.dispose();
+    renderer.dispose?.();
   }
   return {
+    software: !context,
     select, rebuild, pick, toggle, move, displacement,
     isOpen: type => parts().filter(p => p.userData.type === type).every(p => settings.open.has(p.name)),
     draw,

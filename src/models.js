@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // Dimensions are in metres. The front of the room faces +Z.
-export function makeRoom(kind, settings, materials) {
+export function makeRoom(kind, settings, materials, lightweight = false) {
   const room = new T.Group();
   let batches = new Map();
   let seed = 27;
@@ -37,6 +37,7 @@ export function makeRoom(kind, settings, materials) {
     map.colorSpace = T.SRGBColorSpace;
     map.anisotropy = 4;
     const finish = new T.MeshStandardMaterial({ map, roughness: 0.75 });
+    finish.userData.base = base;
     materials.set(base, finish);
     return finish;
   };
@@ -79,6 +80,7 @@ export function makeRoom(kind, settings, materials) {
     map.colorSpace = T.SRGBColorSpace;
     map.anisotropy = 4;
     const finish = new T.MeshStandardMaterial({ map, roughness: 0.4 });
+    finish.userData.base = base;
     materials.set(key, finish);
     return finish;
   }
@@ -99,17 +101,18 @@ export function makeRoom(kind, settings, materials) {
     batches.get(mat).push(shape);
   }
   function box(mat, x, y, z, w, h, d, r = 0.005, ry = 0, rz = 0) {
+    if (lightweight && r < 0.01) r = 0;
     add(r ? new RoundedBoxGeometry(w, h, d, 1, r) : new T.BoxGeometry(w, h, d), mat, x, y, z, 0, ry, rz);
   }
   function cyl(mat, x, y, z, r, h, top = r, rx = 0, rz = 0) {
-    add(new T.CylinderGeometry(top, r, h, 24), mat, x, y, z, rx, 0, rz);
+    add(new T.CylinderGeometry(top, r, h, lightweight && r < 0.1 ? 10 : 24), mat, x, y, z, rx, 0, rz);
   }
   function oval(mat, x, y, z, w, h, d, ry = 0, rz = 0) {
     add(new T.SphereGeometry(1, 14, 10).scale(w, h, d), mat, x, y, z, 0, ry, rz);
   }
   function tube(mat, points, r) {
     const curve = new T.CatmullRomCurve3(points.map((p) => new T.Vector3(...p)));
-    add(new T.TubeGeometry(curve, points.length * 3, r, 8, false), mat, 0, 0, 0);
+    add(new T.TubeGeometry(curve, points.length * (lightweight ? 2 : 3), r, lightweight ? 4 : 8, false), mat, 0, 0, 0);
   }
   function plant(x, y, z, s, pot = chalk) {
     cyl(pot, x, y + s * 0.152, z, 0.121 * s, 0.304 * s, 0.159 * s);
