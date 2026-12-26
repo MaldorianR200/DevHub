@@ -954,7 +954,7 @@ dialog::backdrop {
 #kitchen-size[open] summary { margin-bottom: 8px; }
 #kitchen-size[open] summary svg { transform: rotate(180deg); }
 #kitchen-size p { font-size: 12px; line-height: 1.45; margin: 5px 0 10px; color: var(--muted); }
-#module-list {
+#module-list, #item-options select {
   color: var(--ink);
   background: var(--panel);
   border-radius: 9px;
@@ -966,7 +966,7 @@ dialog::backdrop {
 .size-row { justify-content: space-between; font-size: 13px; font-weight: 500; }
 #size-rows input[type=range] { margin-bottom: 6px; }
 .mm { font-size: 12px; color: var(--muted); gap: 4px; }
-#size-rows input[type=number] {
+#kitchen-size input[type=number] {
   font: 520 14px Onest, sans-serif;
   font-variant-numeric: tabular-nums;
   color: var(--ink);
@@ -980,7 +980,7 @@ dialog::backdrop {
   cursor: text;
 }
 @media (pointer: coarse) {
-  #size-rows input[type=number], #module-list { font-size: 16px; }
+  #kitchen-size input[type=number], #module-list { font-size: 16px; }
 }
 #scene-notice {
   background: #202531;
@@ -1499,3 +1499,35 @@ dialog::backdrop {
     transition: none !important;
   }
 }
+#section-tools {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--panel);
+  color: var(--blue);
+  border: 1px solid var(--line);
+  padding: 3px;
+  border-radius: 22px;
+  box-shadow: var(--shadow);
+  white-space: nowrap;
+}
+#section-tools button {
+  height: 36px;
+  padding: 0 clamp(6px, 2vw, 13px);
+  font-size: clamp(12px, 3.4vw, 14px);
+  font-weight: 560;
+  border-radius: 18px;
+}
+#section-tools button:hover { background: var(--soft); }
+#remove-item { display: grid; place-items: center; min-width: 36px; color: #d54b43; }
+#remove-item:disabled { color: var(--muted); opacity: .45; cursor: default; }
+#section-tools svg { width: 18px; }
+#large.sections #module-done { top: 0; bottom: auto; }
+#large.sections #reset { bottom: 48px; right: 0; }
+#item-options { border-block: 1px solid var(--line); margin-bottom: 10px; }
+#item-options select { margin-block: 10px; }
+#item-position input[type=range] { margin-bottom: 0; }
+#large.sections #scene-notice { top: auto; bottom: 50px; }

@@ -202,7 +202,7 @@ const selectedLayout = { kitchen: 'island', wardrobe: 'straight' };
 const saved = { kitchen: {}, wardrobe: {} };
 const state = {};
 function defaults() {
-  if (kind === 'wardrobe') return { width: 3650, height: 2700, depth: 800, finish: 'graphite', shift: 800, drawers: 3 };
+  if (kind === 'wardrobe') return { width: 3650, height: 2700, depth: 800, finish: 'graphite', shift: 800, drawers: 3, sections: null };
   return { finish: 'mixed', worktop: 'white', backsplash: 'light', sizes: null,
     shift: selectedLayout.kitchen === 'island' ? 650 : 40 };
 }
@@ -243,6 +243,16 @@ function stepHistory(direction) {
   log[direction === 'undo' ? 'redo' : 'undo'].push(snapshot());
   Object.assign(state[kind], log[direction].pop());
   interact(() => {
+    if (editingSections() && framing.item) {
+      const plan = viewer.wardrobePlan(state.wardrobe);
+      const section = Object.values(plan.modules).find(m => m.items.some(i => i.id === framing.item));
+      if (!section) framing.item = null;
+      else if (section.id !== framing.module) {
+        const current = plan.modules[framing.module];
+        if (section.key !== current.key || section.turned !== current.turned) faceSection(section.id);
+        framing.module = section.id;
+      }
+    }
     viewer.rebuild();
     syncControls();
   });
@@ -257,40 +267,114 @@ large.addEventListener('keydown', e => {
   stepHistory(e.shiftKey || key === 'y' || key === 'н' ? 'redo' : 'undo');
 });
 const sizePanel = $('#kitchen-size'), moduleList = $('#module-list'), sizeRows = $('#size-rows');
-function selection(id) {
+const itemList = $('#item-list'), transfer = $('#transfer');
+const itemNumber = $('#item-mm'), itemSlider = $('#item-slider');
+const itemNames = { shelf: 'Полка', drawer: 'Ящик', rail: 'Штанга' };
+const editingSections = () => kind === 'wardrobe' && !!framing.module;
+function syncItems(plan, section) {
+  const item = section.items.find(i => i.id === framing.item);
+  itemList.replaceChildren(new Option('Выберите деталь', ''),
+    ...section.items.map(i => new Option(itemNames[i.type] + ' · ' + i.y + ' мм', i.id)));
+  itemList.value = item?.id ?? '';
+  $('#remove-item').disabled = !item;
+  $('#item-position').hidden = !item;
+  if (item) {
+    transfer.replaceChildren(new Option('Перенести в другую секцию…', ''),
+      ...Object.values(plan.modules).filter(m => m !== section).map(m => new Option(m.title, m.id)));
+    for (const input of [itemNumber, itemSlider]) {
+      input.min = 93 + item.h / 2;
+      input.max = section.height - 43 - item.h / 2;
+      input.value = item.y;
+    }
+  }
+}
+function updateItem({ add, remove, destination = framing.module, y, group, dragging }) {
+  const plan = viewer.wardrobePlan(state.wardrobe);
+  const source = add ? null : framing.module;
+  const item = add ? plan.create(add) : plan.modules[source].items.find(i => i.id === framing.item);
+  if (!item) return;
+  const next = plan.update(source, item, remove ? null : destination, y);
+  if (!next) {
+    if (add || destination !== source) notice('В секции не хватает места');
+    if (!dragging) syncControls();
+    return;
+  }
+  if (destination !== framing.module && !dragging) faceSection(destination);
+  framing.module = destination;
+  framing.item = remove ? null : item.id;
+  if (dragging) {
+    remember(group);
+    const vertical = source === destination && state.wardrobe.sections?.[source]?.items;
+    state.wardrobe.sections = next;
+    if (vertical) viewer.reposition();
+    else viewer.rebuild();
+    syncControls();
+  } else edit('sections', next, group);
+}
+for (const button of $$('[data-add]')) button.onclick = () => updateItem({ add: button.dataset.add });
+$('#remove-item').onclick = () => updateItem({ remove: true });
+itemList.onchange = () => selection(framing.module, itemList.value);
+transfer.onchange = () => { if (transfer.value) updateItem({ destination: transfer.value, y: +itemSlider.value }); };
+itemSlider.oninput = () => updateItem({ y: +itemSlider.value, group: itemSlider });
+itemSlider.onchange = () => { timeline().group = null; };
+itemNumber.onchange = () => itemNumber.value === '' ? syncControls() : updateItem({ y: +itemNumber.value });
+itemNumber.onkeydown = e => {
+  if (e.key === 'Enter') itemNumber.blur();
+  if (e.key === 'Escape') { e.preventDefault(); itemNumber.value = itemSlider.value; itemNumber.blur(); }
+};
+function faceSection(id) {
+  setCamera('default');
+  viewer.focusSection(id);
+  rotate(0, 0);
+}
+function selection(id, item = null) {
+  const wasEditing = editingSections();
+  if (kind === 'wardrobe') {
+    if (!id) sizePanel.open = false;
+    if (id && !framing.module) faceSection(id);
+    framing.item = item;
+  }
   framing.module = id;
   if (id) {
     painting = false;
-    framing.measure = true;
+    if (!wasEditing) framing.measure = true;
   }
   syncControls();
   if (active) viewer.draw();
 }
 function measure(show) {
   framing.measure = show;
-  if (!show) framing.module = null;
+  if (!show && kind === 'kitchen') framing.module = null;
   syncControls();
   if (active) viewer.draw();
   else interact();
 }
 $('#measure').onclick = () => measure(!framing.measure);
 sizePanel.ontoggle = () => {
-  if (!large.open || kind !== 'kitchen') return;
+  if (!large.open) return;
+  if (kind === 'wardrobe') {
+    if (!sizePanel.open) selection(null);
+    else interact(() => { if (sizePanel.open && kind === 'wardrobe') selection('main1'); });
+    return;
+  }
   if (sizePanel.open) measure(true);
   else if (framing.module) selection(null);
 };
 $('#size-one').onclick = () => selection(moduleList.value || 'base0');
 $('#size-all').onclick = $('#module-done').onclick = () => selection(null);
-moduleList.onchange = () => selection(moduleList.value);
-function resizeKitchen(input) {
+moduleList.onchange = () => {
+  if (kind === 'wardrobe') faceSection(moduleList.value);
+  selection(moduleList.value);
+};
+function resizeModule(input) {
   if (!active || !Number.isFinite(input.valueAsNumber)) return;
   const id = framing.module, key = input.dataset.size;
-  const plan = viewer.kitchenPlan(state.kitchen);
+  const plan = kind === 'kitchen' ? viewer.kitchenPlan(state.kitchen) : viewer.wardrobePlan(state.wardrobe);
   const field = (plan.modules[id]?.fields ?? plan.fields)[key];
   const next = Math.min(field.max, Math.max(field.min, Math.round(input.valueAsNumber)));
   if (next !== input.valueAsNumber) notice('Допустимый размер от ' + field.min + ' до ' + field.max + ' мм');
   if (next !== field.value) {
-    edit('sizes', plan.change(id, key, next), input.type === 'range' ? input : null);
+    edit(kind === 'kitchen' ? 'sizes' : 'sections', plan.change(id, key, next), input.type === 'range' ? input : null);
   }
   input.value = next;
 }
@@ -299,7 +383,7 @@ function syncSizes(plan) {
   $('#size-all').setAttribute('aria-pressed', String(!selected));
   $('#size-one').setAttribute('aria-pressed', String(!!selected));
   $('#module-options').hidden = !selected;
-  const layout = state.kitchen.layout;
+  const layout = state[kind].layout;
   if (moduleList.dataset.plan !== layout) {
     moduleList.dataset.plan = layout;
     moduleList.replaceChildren(...Object.entries(plan.modules).map(([key, m]) => new Option(m.title, key)));
@@ -322,7 +406,7 @@ function syncSizes(plan) {
       }
       number.onchange = () => {
         if (number.value === '') number.value = range.value;
-        else resizeKitchen(number);
+        else resizeModule(number);
       };
       number.onkeydown = e => {
         if (e.key === 'Enter') number.blur();
@@ -332,7 +416,7 @@ function syncSizes(plan) {
           number.blur();
         }
       };
-      range.oninput = () => resizeKitchen(range);
+      range.oninput = () => resizeModule(range);
       range.onchange = () => { timeline().group = null; };
       sizeRows.append(row);
     }
@@ -343,7 +427,9 @@ function syncSizes(plan) {
     input.max = f.max;
     if (input !== document.activeElement || input.type === 'range') input.value = f.value;
   }
-  $('#size-note').textContent = selected && id !== 'block'
+  $('#size-note').textContent = kind === 'wardrobe'
+    ? 'Длина ряда сохраняется. Соседние секции подстраиваются автоматически.'
+    : selected && id !== 'block'
     ? 'При изменении ширины соседние модули подстраиваются под длину ряда.'
     : 'Введите размер в миллиметрах или передвиньте ползунок.';
 }
@@ -357,16 +443,35 @@ function syncControls() {
     b.setAttribute('aria-pressed', String(b.dataset.layout === options.layout));
   }
   $('#wardrobe-options').hidden = kitchen;
-  sizePanel.hidden = !kitchen;
+  const sections = editingSections();
+  large.classList.toggle('sections', sections);
+  $('#section-tools').hidden = !sections;
+  $('#item-options').hidden = !sections;
+  $('#kitchen-size summary span').textContent = kitchen ? 'Размеры кухни' : 'Секции и наполнение';
+  $('#kitchen-size .choices').hidden = !kitchen;
+  moduleList.setAttribute('aria-label', kitchen ? 'Модуль кухни' : 'Секция шкафа');
+  $('#module-hint').textContent = kitchen ? 'Выберите модуль на модели или в списке.'
+    : 'Нажмите на секцию или деталь. Перетащите деталь выше, ниже или в соседнюю секцию.';
   $('#measure').setAttribute('aria-checked', String(framing.measure));
   $('#module-done').hidden = !framing.module;
   const plan = kitchen && active ? viewer.kitchenPlan(options) : null;
   if (plan) syncSizes(plan);
+  if (!kitchen && active) {
+    const wardrobe = viewer.wardrobePlan(options);
+    $('#height').min = Math.ceil(wardrobe.minHeight / 10) * 10;
+    if (sections) {
+      syncItems(wardrobe, wardrobe.modules[framing.module]);
+      syncSizes(wardrobe);
+    }
+    $('[data-part=drawer]').disabled = !Object.values(wardrobe.modules).some(m => m.items.some(i => i.type === 'drawer'));
+  } else $('[data-part=drawer]').disabled = false;
+  $('.part-actions').hidden = sections;
+  shift.closest('label').hidden = sections;
   $('#worktop-options').hidden = !kitchen;
   $('#undo').disabled = !timeline().undo.length;
   $('#redo').disabled = !timeline().redo.length;
   $('#splash-option').hidden = !kitchen;
-  $('#drawer-option').hidden = kitchen;
+  $('#drawer-option').hidden = kitchen || sections || !!options.sections?.main1?.items;
   if (kitchen) $('#backsplash').value = options.backsplash;
   for (const b of $$('[data-drawers]'))
     b.setAttribute('aria-pressed', String(+b.dataset.drawers === options.drawers));
@@ -413,6 +518,8 @@ function syncControls() {
   }
 }
 function selectScene(id) {
+  if (kind !== id || editingSections()) sizePanel.open = false;
+  framing.item = null;
   kind = id;
   framing.module = null;
   $('#measurements').hidden = true;
@@ -456,6 +563,7 @@ function syncHint() {
     ? 'Сдвигайте увеличенную сцену двумя пальцами.'
     : 'Удерживайте Shift и перетаскивайте увеличенную сцену мышью.';
   const text = loadFailed ? 'Модель не загрузилась. Нажмите «Настроить» ещё раз.' :
+    editingSections() ? 'Выберите секцию. Потяните деталь, чтобы переместить её.' :
     framing.module ? 'Нажмите на модуль, чтобы изменить его размеры.' :
     painting ? 'Нажмите на дверцу или ящик, чтобы изменить отделку.' :
     framing.scale > 1 ? pan : model.dataset.hint;
@@ -483,7 +591,7 @@ function load() {
       loadFailed = false;
       syncHint();
       const script = document.createElement('script');
-      script.src = 'assets/viewer.js?v=5';
+      script.src = 'assets/viewer.js?v=6';
       script.onload = resolve;
       script.onerror = () => {
         script.remove();
@@ -728,7 +836,10 @@ model.addEventListener('pointerdown', e => {
   drag = { id: e.pointerId, pan, start, prev: start, x: e.clientX, y: e.clientY,
     shift: state[kind].shift, group: Symbol() };
   const gesture = drag;
-  interact(() => { gesture.part = viewer.pick(...start); });
+  interact(() => {
+    if (editingSections()) gesture.hit = viewer.sectionAt(...start);
+    else gesture.part = viewer.pick(...start);
+  });
 });
 model.addEventListener('pointermove', e => {
   if (unavailable) return;
@@ -743,6 +854,11 @@ model.addEventListener('pointermove', e => {
   }
   if (!drag) {
     if (active && e.pointerType === 'mouse') {
+      if (editingSections()) {
+        const hit = viewer.sectionAt(...point(e));
+        model.style.cursor = hit?.item ? 'move' : hit ? 'pointer' : '';
+        return;
+      }
       const type = viewer.pick(...point(e))?.userData.type;
       model.style.cursor = type === 'move' ? 'ew-resize' : type ? (painting ? 'crosshair' : 'pointer') : '';
     }
@@ -758,6 +874,15 @@ model.addEventListener('pointermove', e => {
     if (gesture.pan) {
       zoomBy(1, gesture.prev, current);
       gesture.prev = current;
+    } else if (editingSections() && gesture.hit?.item) {
+      const target = viewer.sectionAt(...current, true);
+      if (!target) return;
+      if (!gesture.selected) {
+        selection(gesture.hit.id, gesture.hit.item.id);
+        gesture.selected = true;
+      }
+      const y = target.height + gesture.hit.item.y - gesture.hit.height;
+      updateItem({ destination: target.id, y, group: gesture.group, dragging: true });
     } else if (!framing.module && gesture.part?.userData.type === 'move') {
       const distance = viewer.displacement(current[0] - gesture.start[0], current[1] - gesture.start[1]);
       moveObject(gesture.shift + distance, gesture.group);
@@ -773,7 +898,11 @@ model.addEventListener('pointerup', e => {
   const gesture = drag;
   drag = null;
   if (!gesture.moved && !gesture.pan) interact(() => {
-    if (framing.module) {
+    if (editingSections()) {
+      const hit = gesture.hit;
+      if (hit) selection(hit.id, hit.item?.id);
+      else notice('Нажмите на секцию шкафа');
+    } else if (framing.module) {
       const id = viewer.moduleAt(...gesture.start);
       if (id) selection(id);
       else notice('Нажмите на модуль кухни');
@@ -794,6 +923,11 @@ model.addEventListener('pointercancel', cancelPointer);
 model.addEventListener('lostpointercapture', cancelPointer);
 model.addEventListener('keydown', e => {
   if (unavailable || e.ctrlKey || e.metaKey) return;
+  if (editingSections() && framing.item && e.key === 'Delete') {
+    e.preventDefault();
+    updateItem({ remove: true });
+    return;
+  }
   if (['+', '=', '-'].includes(e.key)) {
     e.preventDefault();
     zoomBy(e.key === '-' ? 1 / 1.2 : 1.2, [0, 0]);
@@ -843,10 +977,9 @@ $('#enlarge').onclick = enlarge;
 large.onclose = () => {
   painting = false;
   framing.module = null;
-  if (framing.measure) {
-    framing.measure = false;
-    if (active) viewer.draw();
-  }
+  framing.measure = false;
+  framing.item = null;
+  if (active) viewer.draw();
   sizePanel.open = false;
   model.style.cursor = '';
   $('#home').append($('#showroom'));

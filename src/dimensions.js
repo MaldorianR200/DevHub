@@ -4,15 +4,15 @@ const field = (label, value, min, max) => ({ label, value, min, max });
 
 // Share the difference between neighbours, stopping at their individual limits.
 // Assign the rounding remainder to the next cabinet so each run closes exactly.
-function distribute(total, widths, minimum, locked = -1) {
+export function distribute(total, widths, minimum, locked = -1, limit = 1100) {
   const result = widths.map((w, i) => Math.max(w, minimum[i]));
   let rest = total - result.reduce((a, b) => a + b, 0);
   while (rest) {
     const free = result.map((_, i) => i)
-      .filter(i => i !== locked && (rest > 0 ? result[i] < 1100 : result[i] > minimum[i]));
+      .filter(i => i !== locked && (rest > 0 ? result[i] < limit : result[i] > minimum[i]));
     if (!free.length) throw new RangeError('Invalid run length');
     free.forEach((i, j) => {
-      const delta = clamp(Math.round(rest / (free.length - j)), minimum[i] - result[i], 1100 - result[i]);
+      const delta = clamp(Math.round(rest / (free.length - j)), minimum[i] - result[i], limit - result[i]);
       result[i] += delta;
       rest -= delta;
     });

@@ -10,9 +10,9 @@
     />
     <link rel="icon" href="assets/mark.svg" />
 
-    <link rel="stylesheet" href="style.css?v=5" />
+    <link rel="stylesheet" href="style.css?v=6" />
     <link rel="stylesheet" href="print.css" media="print" />
-    <script defer src="app.js?v=5"></script>
+    <script defer src="app.js?v=6"></script>
   </head>
   <body>
     <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="symbols">
@@ -111,6 +111,14 @@
                 <canvas hidden aria-hidden="true"></canvas>
               </div>
               <canvas id="measurements" role="img" hidden></canvas>
+              <div id="section-tools" role="group" aria-label="Наполнение секции" hidden>
+                <button data-add="shelf">+ Полка</button>
+                <button data-add="drawer">+ Ящик</button>
+                <button data-add="rail">+ Штанга</button>
+                <button id="remove-item" aria-label="Удалить деталь" title="Удалить деталь">
+                  <svg viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg>
+                </button>
+              </div>
               <button id="module-done" hidden><svg viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></svg>Готово</button>
               <i class="cross tl"></i><i class="cross tr"></i><i class="cross bl"></i><i class="cross br"></i>
               <button id="paint-done" hidden>
@@ -332,14 +340,24 @@
           Размеры на сцене <span></span>
         </button>
         <details id="kitchen-size">
-          <summary>Размеры кухни <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
+          <summary><span>Размеры кухни</span> <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
           <div class="choices" role="group" aria-label="Что изменить">
             <button id="size-all" aria-pressed="true">Вся кухня</button>
             <button id="size-one" aria-pressed="false">Модуль</button>
           </div>
           <div id="module-options" hidden>
             <select id="module-list" aria-label="Модуль кухни"></select>
-            <p>Выберите модуль на модели или в списке.</p>
+            <p id="module-hint">Выберите модуль на модели или в списке.</p>
+            <div id="item-options" hidden>
+              <select id="item-list" aria-label="Деталь секции"></select>
+              <div id="item-position" hidden>
+                <div class="size-row">От пола до центра <div class="mm">
+                  <input id="item-mm" type="number" inputmode="numeric" aria-label="От пола до центра, мм" />мм
+                </div></div>
+                <input id="item-slider" type="range" aria-label="Положение детали по высоте" />
+                <select id="transfer" aria-label="Перенести в секцию"></select>
+              </div>
+            </div>
           </div>
           <div id="size-rows"></div>
           <p id="size-note"></p>

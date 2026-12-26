@@ -1,3 +1,4 @@
+import { wardrobePlan } from './wardrobe';
 import * as T from 'three';
 import { makeRoom } from './models';
 import { softwareRenderer } from './software';
@@ -34,14 +35,53 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
   let kind, yaw, pitch, model, settings, animation;
   const parts = () => model.children.filter(child => child.isGroup);
   function applyPose(part, fraction) {
-    const { type, origin, travel } = part.userData;
+    const { type, origin, travel, angle = 0 } = part.userData;
     if (part.userData.slide) part.position.x = origin[0] + travel * fraction;
-    else if (type === 'door') part.rotation.y = travel * fraction;
-    if (type === 'drawer') part.position.z = origin[2] + travel * fraction;
+    else if (type === 'door') part.rotation.y = angle + travel * fraction;
+    if (type === 'drawer') {
+      part.position.x = origin[0] + Math.sin(angle) * travel * fraction;
+      part.position.z = origin[2] + Math.cos(angle) * travel * fraction;
+    }
     if (type === 'move') part.position.x = settings.shift / 1000;
     part.userData.fraction = fraction;
   }
+  const editing = () => kind === 'wardrobe' && !!framing.module;
+  // Cut away foreground runs when looking into a corner.
+  function visibleRow(m) {
+    if (pitch > 1.2 || m.id === framing.module) return true;
+    if (m.turned) return model.userData.plan.modules[framing.module]?.turned || Math.abs(yaw) > 0.28;
+    return !m.side || -m.side * yaw > 0.28;
+  }
+  const selectedMaterial = new T.MeshBasicMaterial({ color: 0x397aff });
+  const activeCase = new T.MeshStandardMaterial({ color: 0x95bafd });
+  materials.set('selected', selectedMaterial);
+  materials.set('activeCase', activeCase);
+  function showContents() {
+    const edit = editing();
+    for (const group of parts()) {
+      const { type, moduleId, item } = group.userData;
+      const m = model.userData.plan.modules[moduleId];
+      group.visible = !edit || (!!m && visibleRow(m) && !['door', 'panel', 'decor'].includes(type));
+      if (type === 'case') {
+        for (const mesh of group.children) {
+          mesh.userData.original ??= mesh.material;
+          mesh.material = edit && !framing.measure && moduleId === framing.module ? activeCase : mesh.userData.original;
+        }
+      }
+      if (!item) continue;
+      if (type === 'drawer') {
+        const fraction = group.userData.fraction;
+        applyPose(group, edit ? 0 : fraction);
+        group.userData.fraction = fraction;
+      }
+      for (const mesh of group.children) {
+        mesh.userData.original ??= mesh.material;
+        mesh.material = edit && item.id === framing.item ? selectedMaterial : mesh.userData.original;
+      }
+    }
+  }
   function draw() {
+    if (kind === 'wardrobe') showContents();
     const height = kind === 'kitchen' ? 1.31 : 1.29;
     const linear = settings.layout === 'linear';
     const centerZ = linear ? -0.86 : 0;
@@ -113,6 +153,13 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
     for (const name of settings.open) if (!names.has(name)) settings.open.delete(name);
     for (const name of Object.keys(settings.accents ?? {}))
       if (!names.has(name)) delete settings.accents[name];
+    for (const part of parts()) {
+      if (part.userData.type === 'panel') settings.open.delete(part.name);
+      if (part.userData.type === 'drawer' && settings.open.has(part.name)) {
+        const door = 'door-' + part.userData.moduleId;
+        if (kind === 'wardrobe' && names.has(door)) settings.open.add(door);
+      }
+    }
     for (const part of parts()) applyPose(part, Number(settings.open.has(part.name)));
     draw();
   }
@@ -126,8 +173,52 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
   }
   function pick(x, y) {
     ray.setFromCamera({ x, y }, camera);
-    const parent = ray.intersectObject(model, true).find(hit => hit.object.visible)?.object.parent;
+    const parent = ray.intersectObject(model, true)
+      .find(hit => hit.object.visible && hit.object.parent.visible)?.object.parent;
+    if (!editing() && ['case', 'decor', 'shelf', 'rail', 'panel'].includes(parent?.userData.type)) return null;
     return parent?.userData.type ? parent : null;
+  }
+  // Intersect front planes in world space. Thin shelves and rails get a
+  // minimum screen-space hit area, even on a small touch display.
+  function sectionAt(x, y, moving = false) {
+    ray.setFromCamera({ x, y }, camera);
+    const { origin, direction } = ray.ray;
+    let result, closest = Infinity;
+    const tolerance = 1000 * 6.9 * 10 / (canvas.clientWidth * camera.zoom);
+    for (const m of Object.values(model.userData.plan.modules)) {
+      if (!visibleRow(m)) continue;
+      const lateral = m.side && !m.turned;
+      const axis = lateral ? 'x' : 'z', across = lateral ? 'z' : 'x';
+      const i = lateral ? 2 : 0;
+      const plane = lateral ? (m.side < 0 ? m.max[0] : m.min[0]) : m.max[2];
+      if (Math.abs(direction[axis]) < 0.05) continue;
+      const distance = (plane - origin[axis]) / direction[axis];
+      const pos = origin[across] + distance * direction[across];
+      const height = 1000 * (origin.y + distance * direction.y);
+      if (distance >= closest || pos < m.min[i] || pos > m.max[i] ||
+          (!moving && (height < 0 || height > m.height))) continue;
+      closest = distance;
+      let gap = Infinity, item;
+      for (const part of m.items) {
+        const delta = Math.abs(height - part.y);
+        if (delta < gap && delta <= Math.max(tolerance, part.h / 2)) {
+          gap = delta;
+          item = part;
+        }
+      }
+      result = { id: m.id, height, item };
+    }
+    if (!moving) {
+      const hit = pick(x, y)?.userData;
+      if (hit?.item) return { id: hit.moduleId, item: hit.item, height: result?.height ?? hit.item.y };
+      if (!result && hit?.moduleId) return { id: hit.moduleId };
+    }
+    return result;
+  }
+  function focusSection(id) {
+    const { side, turned } = model.userData.plan.modules[id];
+    yaw = side && !turned ? -side * 1.44 : 0.15;
+    pitch = 0.12;
   }
   function moduleAt(x, y) {
     const part = pick(x, y);
@@ -160,18 +251,20 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
       if (open) settings.open.add(p.name);
       else settings.open.delete(p.name);
     }
-    // Slide the door clear before extending drawers, and retract them before closing it.
-    const leaf = parts().find(p => p.userData.coversDrawers);
-    if (leaf && open && items.some(p => p.userData.type === 'drawer')) settings.open.add(leaf.name);
-    if (leaf && !open && items.includes(leaf)) {
-      for (const p of parts()) if (p.userData.type === 'drawer') settings.open.delete(p.name);
+    // Each drawer belongs to a particular leaf, including the side return.
+    const leaves = parts().filter(p => p.userData.type === 'door' && kind === 'wardrobe');
+    for (const leaf of leaves) {
+      const drawers = parts().filter(p => p.userData.type === 'drawer' &&
+        p.userData.moduleId === leaf.userData.moduleId);
+      if (open && drawers.some(p => items.includes(p))) settings.open.add(leaf.name);
+      if (!open && items.includes(leaf)) for (const p of drawers) settings.open.delete(p.name);
     }
     cancelAnimationFrame(animation);
     const start = performance.now();
     const changes = parts().filter(p => p.userData.type !== 'move')
       .map(p => ({ p, from: p.userData.fraction, to: Number(settings.open.has(p.name)) }))
       .filter(({ from, to }) => from !== to);
-    const staged = changes.some(c => c.p === leaf) && changes.some(c => c.p.userData.type === 'drawer');
+    const staged = changes.some(c => leaves.includes(c.p)) && changes.some(c => c.p.userData.type === 'drawer');
     const duration = staged ? 2 : 1;
     function tick(now) {
       const elapsed = reduced.matches ? duration : (now - start) / 420;
@@ -184,6 +277,16 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
       if (elapsed < duration) animation = requestAnimationFrame(tick);
     }
     tick(start);
+  }
+  // During a vertical drag only one translation changes. Reuse the meshes
+  // until a transfer changes their width, depth or orientation.
+  function reposition() {
+    const plan = model.userData.plan = wardrobePlan(settings);
+    const group = parts().find(p => p.userData.item?.id === framing.item);
+    const item = plan.modules[framing.module].items.find(i => i.id === framing.item);
+    group.userData.item = item;
+    group.position.y = group.userData.origin[1] = item.y / 1000;
+    draw();
   }
   function move() {
     applyPose(parts().find(p => p.userData.type === 'move'), 0);
@@ -206,7 +309,11 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
   return {
     software: !context,
     select, rebuild, pick, toggle, move, displacement, moduleAt, png, kitchenPlan,
-    isOpen: type => parts().filter(p => p.userData.type === type).every(p => settings.open.has(p.name)),
+    wardrobePlan, sectionAt, focusSection, reposition,
+    isOpen(type) {
+      const group = parts().filter(p => p.userData.type === type);
+      return group.length > 0 && group.every(p => settings.open.has(p.name));
+    },
     draw,
     reset,
     size,
