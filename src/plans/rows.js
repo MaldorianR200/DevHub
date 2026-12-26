@@ -1,0 +1,82 @@
+// Длины ряда и корпусов храним в целых миллиметрах. Сумма ширин должна точно совпасть с длиной ряда.
+const sum = values => values.reduce((a, b) => a + b, 0);
+const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
+
+// Пользователь задаёт ширину одного корпуса (locked). Разницу делим между остальными.
+// После каждого округления вычитаем фактическое изменение. Если сосед достиг предела,
+// оставшиеся миллиметры распределяем на следующем проходе между свободными корпусами.
+function distribute(total, widths, minimum, locked, limit) {
+  const result = widths.map((w, i) => Math.max(w, minimum[i]));
+  let rest = total - sum(result);
+  while (rest) {
+    const free = result.map((_, i) => i)
+      .filter(i => i !== locked && (rest > 0 ? result[i] < limit : result[i] > minimum[i]));
+    if (!free.length) throw new RangeError('Invalid run length');
+    free.forEach((i, j) => {
+      const delta = clamp(Math.round(rest / (free.length - j)), minimum[i] - result[i], limit - result[i]);
+      result[i] += delta;
+      rest -= delta;
+    });
+  }
+  return result;
+}
+
+// Идентификатор остаётся у корпуса при перестановке. Позицию определяет индекс в ids.
+// Копируем оба массива перед изменением, иначе перестановка затронет сохранённые шаги истории.
+export function cabinetRows(saved, maxWidth) {
+  const rows = {};
+  function define(key, count, total, limits, minCount = 1) {
+    const ids = saved.order?.[key] ?? Array.from({ length: count }, (_, i) => key + i);
+    const n = ids.length, minimum = limits(ids);
+    // Когда в ряду осталось мало корпусов, обычного предела ширины может не хватить.
+    // В этом случае разрешаем каждому занять среднюю долю ряда с запасом в 200 мм.
+    const capacity = count => total > count * maxWidth ? Math.ceil(total / count) + 200 : maxWidth;
+    const limit = capacity(n);
+    const initial = saved[key] ?? Array(n).fill(Math.floor(total / n));
+    const widths = distribute(total, initial.map(v => Math.min(limit, v)), minimum, -1, limit);
+    const required = sum(minimum);
+    // Нижняя граница оставляет соседям не больше их суммарного максимума.
+    // Верхняя резервирует для каждого соседа хотя бы его минимальную ширину.
+    function range(i) {
+      return [Math.max(minimum[i], total - limit * (n - 1)), Math.min(limit, total - required + minimum[i])];
+    }
+    function resize(i, value) {
+      const next = widths.slice();
+      next[i] = value;
+      return { ...saved, [key]: distribute(total, next, minimum, i, limit) };
+    }
+    function arrange(id, action, target) {
+      const index = ids.indexOf(id);
+      const order = ids.slice(), sizes = widths.slice();
+      const data = { ...saved };
+      let selected = id;
+      if (action === 'add') {
+        data.counter = (saved.counter ?? 0) + 1;
+        selected = key + '-' + data.counter;
+        order.splice(index + 1, 0, selected);
+        sizes.splice(index + 1, 0, Math.round(total / (n + 1)));
+      } else if (action === 'remove') {
+        if (n <= minCount) return null;
+        order.splice(index, 1);
+        sizes.splice(index, 1);
+        delete data[id];
+        selected = order[Math.min(index, order.length - 1)];
+      } else {
+        const dest = ids.indexOf(target);
+        if (dest < 0 || dest === index) return null;
+        order.splice(dest, 0, ...order.splice(index, 1));
+        sizes.splice(dest, 0, ...sizes.splice(index, 1));
+      }
+      // Для угловых корпусов ограничение зависит от места в ряду. Проверяем
+      // новый порядок до записи, чтобы не сохранить заведомо тесную расстановку.
+      const mins = limits(order);
+      if (sum(mins) > total) return null;
+      const cap = capacity(order.length);
+      data.order = { ...saved.order, [key]: order };
+      data[key] = distribute(total, sizes.map(v => Math.min(v, cap)), mins, -1, cap);
+      return { data, selected };
+    }
+    return rows[key] = { ids, widths, required, range, resize, arrange, minCount };
+  }
+  return { define, rows };
+}

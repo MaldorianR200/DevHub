@@ -1,0 +1,194 @@
+/* Одна сцена на странице и в диалоге. Ширину кнопок планировки задаёт контейнер сцены. */
+#home {
+  min-width: 0;
+}
+#showroom {
+  position: relative;
+  isolation: isolate;
+}
+.stage {
+  position: relative;
+  margin: 0 -2%;
+}
+.grid {
+  position: absolute;
+  inset: -6% -8% -13%;
+  background: radial-gradient(circle, var(--dots) 0.92px, transparent 1.1px) center/19px 19px;
+  mask-image: radial-gradient(ellipse 68% 68%, #000 38%, transparent 80%);
+  z-index: -1;
+}
+#model {
+  position: relative;
+  cursor: grab;
+  user-select: none;
+  touch-action: pan-y;
+  filter: drop-shadow(0 22px 14px #35291b1e) drop-shadow(0 8px 4px #413b3112);
+  aspect-ratio: 5/4;
+}
+#model:active {
+  cursor: grabbing;
+}
+#model img,
+canvas {
+  width: 100%;
+  height: auto;
+  display: block;
+  pointer-events: none;
+}
+.cross {
+  width: 14px;
+  height: 14px;
+  position: absolute;
+  pointer-events: none;
+  color: #9aa3b3;
+}
+.cross:before,
+.cross:after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 100%;
+  height: 1px;
+  background: currentColor;
+}
+.cross:after {
+  transform: rotate(90deg);
+}
+.tl,
+.tr {
+  top: 5%;
+}
+.bl,
+.br {
+  bottom: 3%;
+}
+.tl,
+.bl {
+  left: 4%;
+}
+.tr,
+.br {
+  right: 4%;
+}
+.toolbar {
+  justify-content: center;
+  margin-top: 12px;
+  gap: 10px;
+}
+.switch,
+#enlarge,
+#reset {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 100px;
+  box-shadow: var(--shadow);
+}
+.switch {
+  padding: 4px;
+  gap: 2px;
+}
+.switch button {
+  height: 38px;
+  gap: 8px;
+  border-radius: 22px;
+  font-size: 14px;
+  font-weight: 530;
+  color: var(--text);
+  padding: 0 18px;
+}
+.switch svg {
+  width: 17px;
+  height: 17px;
+}
+.switch button[aria-pressed='true'],
+.filters button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--bg);
+}
+.switch button[aria-pressed='false']:hover,
+.filters button[aria-pressed='false']:hover {
+  background: var(--soft);
+}
+#reset {
+  position: absolute;
+  right: 3%;
+  bottom: 10%;
+}
+#enlarge {
+  height: 48px;
+  padding: 0 17px;
+  gap: 8px;
+  font-size: 14px;
+}
+#enlarge svg {
+  width: 16px;
+}
+.hint span {
+  max-width: 52ch;
+  text-align: center;
+  text-wrap: balance;
+}
+#showroom {
+  container-type: inline-size;
+}
+#layouts {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin: 14px auto 0;
+  max-width: 540px;
+}
+#layouts button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 9px 12px;
+  font-size: 13px;
+  font-weight: 530;
+  background: var(--panel);
+}
+#layouts button[aria-pressed=true] {
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
+}
+#layouts button:hover {
+  border-color: var(--blue);
+}
+@container (max-width: 530px) {
+  #layouts {
+    margin-top: 9px;
+    gap: 4px;
+  }
+  #layouts button {
+    white-space: nowrap;
+    flex-direction: column;
+    flex: 1;
+    gap: 3px;
+    padding: 7px 3px;
+    font-size: clamp(11px, 3.5cqw, 13px);
+  }
+}
+@container (max-width: 270px) {
+  #layouts {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  #layouts button { flex-direction: row; }
+  #layouts svg { display: none; }
+}
+.hint {
+  color: var(--muted);
+  font-size: 13px;
+  gap: 6px;
+  justify-content: center;
+  margin-top: 12px;
+}
+.hint svg {
+  width: 17px;
+  height: 17px;
+}

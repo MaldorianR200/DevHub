@@ -50,3 +50,9 @@
 | ![Прямой шкаф](docs/straight.jpg) | ![Угловой шкаф](docs/corner.jpg) |
 | **[Шкаф-купе](docs/sliding.jpg)** | **[Гардеробная](docs/walkin.jpg)** |
 | ![Шкаф-купе](docs/sliding.jpg) | ![Гардеробная](docs/walkin.jpg) |
+
+## Разработка
+
+Для локального просмотра откройте [index.html](index.html) в браузере. После изменения JavaScript выполните `npm run build`. Команда `npm test` сама пересоберёт сайт перед запуском проверок в Chrome.
+
+[Структура проекта и команды](docs/DEVELOPMENT.md) · [Описание интерфейса](docs/DESIGN.md)

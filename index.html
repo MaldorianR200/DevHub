@@ -8,11 +8,16 @@
       name="description"
       content="Портфолио Станислава Зеленкова. 3D-конструкторы кухонь и шкафов, веб-приложения на Angular и Java, учебные проекты."
     />
-    <link rel="icon" href="assets/mark.svg" />
+    <link rel="icon" href="assets/icons/mark.svg" />
 
-    <link rel="stylesheet" href="style.css?v=7" />
-    <link rel="stylesheet" href="print.css" media="print" />
-    <script defer src="app.js?v=7"></script>
+    <link rel="stylesheet" href="styles/base.css?v=8" />
+    <link rel="stylesheet" href="styles/showroom.css?v=8" />
+    <link rel="stylesheet" href="styles/portfolio.css?v=8" />
+    <link rel="stylesheet" href="styles/editor.css?v=8" />
+    <link rel="stylesheet" href="styles/responsive.css?v=8" />
+    <link rel="stylesheet" href="styles/sections.css?v=8" />
+    <link rel="stylesheet" href="styles/print.css" media="print" />
+    <script defer src="assets/js/app.js?v=8"></script>
   </head>
   <body>
     <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="symbols">
@@ -86,10 +91,12 @@
               href="https://github.com/MaldorianR200"
               target="_blank"
               rel="noopener noreferrer"
-              ><img src="assets/github.svg" alt="" /><span>GitHub</span></a
+              ><img src="assets/icons/github.svg" alt="" /><span>GitHub</span></a
             >
           </div>
         </div>
+        <!-- При открытии редактора #showroom переходит в #large.
+             После закрытия диалога возвращаем его в этот контейнер. -->
         <div id="home">
           <div id="showroom" aria-label="3D-модели мебели" role="group">
             <div class="stage">
@@ -104,12 +111,14 @@
                   id="poster"
                   width="1500"
                   height="1200"
-                  src="assets/kitchen.webp"
+                  src="assets/posters/kitchen.webp"
                   alt="Угловая кухня с островом, деревянными шкафами и двумя барными стульями"
                   fetchpriority="high"
                 />
                 <canvas hidden aria-hidden="true"></canvas>
               </div>
+              <!-- Отдельный слой для размеров и подсветки места вставки.
+                   При экспорте снимка совмещаем его с изображением модели. -->
               <canvas id="measurements" role="img" hidden></canvas>
               <div id="row-tools" role="group" aria-label="Изменить ряд" hidden>
                 <button id="add-unit">+ Модуль</button>
@@ -195,13 +204,13 @@
         </div>
       </section>
       <div class="tech wrap" aria-label="Основные технологии">
-        <a href="#stack"><img src="assets/webgl.svg" alt="" />WebGL</a>
-        <a href="#stack"><img src="assets/webgpu.svg" alt="" />WebGPU</a>
-        <a href="#stack"><img src="assets/threedotjs.svg" alt="" />Three.js</a>
-        <a href="#stack"><img src="assets/typescript.svg" alt="" />TypeScript</a>
-        <a href="#stack"><img src="assets/javascript.svg" alt="" />JavaScript</a>
-        <a href="#stack"><img src="assets/angular.svg" alt="" />Angular</a>
-        <a href="#stack"><img src="assets/openjdk.svg" alt="" />Java</a>
+        <a href="#stack"><img src="assets/icons/webgl.svg" alt="" />WebGL</a>
+        <a href="#stack"><img src="assets/icons/webgpu.svg" alt="" />WebGPU</a>
+        <a href="#stack"><img src="assets/icons/threedotjs.svg" alt="" />Three.js</a>
+        <a href="#stack"><img src="assets/icons/typescript.svg" alt="" />TypeScript</a>
+        <a href="#stack"><img src="assets/icons/javascript.svg" alt="" />JavaScript</a>
+        <a href="#stack"><img src="assets/icons/angular.svg" alt="" />Angular</a>
+        <a href="#stack"><img src="assets/icons/openjdk.svg" alt="" />Java</a>
       </div>
       <section class="section wrap" id="projects">
         <div class="section-head">
@@ -212,10 +221,11 @@
             ><button data-filter="web" aria-pressed="false">Веб-приложения</button>
           </div>
         </div>
+        <!-- Список заполняет src/portfolio/cards.js. Его же используем при печати резюме. -->
         <div class="cards"></div>
       </section>
       <section id="about" class="section wrap">
-        <div class="portrait"><img src="assets/portrait.jpg" loading="lazy" alt="Станислав Зеленков" /></div>
+        <div class="portrait"><img src="assets/images/portrait.jpg" loading="lazy" alt="Станислав Зеленков" /></div>
         <div>
           <h2>Обо мне<span>.</span></h2>
           <p>
@@ -290,7 +300,7 @@
         <h2>Обсудим проект<span>?</span></h2>
         <div class="buttons">
           <a class="btn primary" target="_blank" rel="noopener noreferrer" href="https://t.me/Sstanislavsky"
-            ><img src="assets/telegram.svg" alt="" />Написать в Telegram</a
+            ><img src="assets/icons/telegram.svg" alt="" />Написать в Telegram</a
           >
           <a
             class="btn outline"

@@ -1,2 +1,2 @@
 * text=auto
-assets/viewer.js -text -diff linguist-generated=true
+assets/js/*.js -text -diff linguist-generated=true

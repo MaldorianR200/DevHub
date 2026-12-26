@@ -7,10 +7,13 @@
     "three": "^0.167.1"
   },
   "name": "devhub",
+  "type": "module",
   "private": true,
   "scripts": {
-    "build": "node build.mjs",
-    "resume": "node checks/resume.mjs",
-    "test": "node checks/test.cjs"
+    "build": "node scripts/build.mjs",
+    "resume": "node scripts/resume.mjs",
+    "test:unit": "node --test tests/unit/editor.test.js",
+    "pretest": "npm run build",
+    "test": "node tests/e2e/test.cjs"
   }
 }

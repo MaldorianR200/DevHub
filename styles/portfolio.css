@@ -1,0 +1,281 @@
+/* Карточки проектов, опыт работы, контакты и диалог с описанием проекта. */
+.tech {
+  border-block: 1px solid var(--line);
+  padding: 34px 1%;
+  gap: 18px;
+}
+.tech a {
+  gap: 10px;
+  font-size: clamp(16px, 1.32vw, 21px);
+  font-weight: 600;
+  letter-spacing: -0.035em;
+}
+.tech img {
+  width: 1.72em;
+  height: 1.72em;
+  filter: invert(var(--invert));
+}
+.tech a:nth-child(1) img {
+  width: 2.5em;
+  height: 2.5em;
+  margin-block: -0.4em;
+  filter: invert(17%) sepia(73%) saturate(4007%) hue-rotate(346deg) brightness(78%);
+}
+.tech a:nth-child(2) img {
+  filter: invert(46%) sepia(74%) saturate(855%) hue-rotate(161deg);
+}
+.tech a:nth-child(4) img {
+  filter: none;
+  background: #fff;
+  border-radius: 4px;
+}
+.tech a:nth-child(5) img {
+  filter: none;
+  background: #171717;
+  border-radius: 2px;
+}
+.tech a:nth-child(6) img {
+  filter: invert(22%) sepia(99%) saturate(6320%) hue-rotate(330deg);
+  width: 1.87em;
+  height: 1.87em;
+}
+.tech a:nth-child(7) img {
+  filter: invert(38%) sepia(95%) saturate(1458%) hue-rotate(348deg);
+  width: 2.1em;
+  height: 2.1em;
+}
+.section {
+  padding-block: clamp(64px, 6.2vw, 100px);
+  border-bottom: 1px solid var(--line);
+}
+h2 {
+  font-size: clamp(39px, 3.55vw, 58px);
+  line-height: 1.08;
+  letter-spacing: -0.04em;
+  font-weight: 640;
+}
+.filters {
+  gap: 8px;
+}
+.filters button {
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 50px;
+  border: 1px solid var(--line);
+  font-size: 14px;
+  font-weight: 520;
+}
+.cards {
+  margin-top: 38px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 48px 26px;
+}
+.card {
+  text-align: left;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+}
+.card .cover,
+.card h3 {
+  width: 100%;
+}
+.card p {
+  flex: 1;
+}
+@media (min-width: 741px) {
+  .card:last-child {
+    grid-column: 1/-1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: clamp(26px, 4vw, 68px);
+    align-content: center;
+    grid-template-rows: 1fr auto auto 1fr;
+  }
+  .card:last-child .cover {
+    grid-column: 1;
+    grid-row: 1/5;
+    align-self: center;
+  }
+  .card:last-child h3 {
+    grid-column: 2;
+    grid-row: 2;
+    margin-top: 0;
+  }
+  .card:last-child p {
+    grid-column: 2;
+    grid-row: 3;
+  }
+  .card:last-child .tags {
+    grid-column: 2;
+    grid-row: 4;
+    align-self: start;
+  }
+}
+.cover {
+  display: grid;
+  place-items: center;
+  border-radius: 22px;
+  background: var(--soft);
+  aspect-ratio: 1.68;
+  overflow: hidden;
+}
+.cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+  transition: transform 0.45s;
+}
+.cover.room {
+  background: #e9e6e2;
+}
+.cover.room.wardrobe {
+  background: #e4e9f1;
+}
+.cover.room img {
+  width: 70%;
+  height: auto;
+  filter: drop-shadow(0 14px 10px #2224);
+}
+.card:hover img {
+  transform: scale(1.045);
+}
+h3 {
+  font-size: clamp(22px, 1.9vw, 30px);
+  font-weight: 600;
+  line-height: 1.23;
+  letter-spacing: -0.035em;
+}
+.card h3 {
+  margin: 22px 0 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.card:hover h3 {
+  color: var(--blue);
+}
+.card p,
+.rows p,
+#case p {
+  font-size: 17px;
+  color: var(--text);
+  line-height: 1.6;
+  max-width: 56ch;
+}
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 17px;
+}
+.tags span,
+small {
+  color: var(--muted);
+  font-size: 14px;
+}
+.tags span {
+  border: 1px solid var(--line);
+  border-radius: 50px;
+  padding: 5px 12px;
+}
+#about,
+.details {
+  display: grid;
+  grid-template-columns: 39% 55%;
+  gap: 6%;
+  align-items: start;
+}
+#about {
+  align-items: center;
+}
+.portrait {
+  height: clamp(390px, 33vw, 520px);
+  border-radius: 22px;
+  overflow: hidden;
+  background: var(--soft);
+}
+.portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 35%;
+}
+#about p {
+  max-width: 54ch;
+  margin-top: 20px;
+  font-size: clamp(17px, 1.34vw, 20px);
+}
+.rows article + article {
+  border-top: 1px solid var(--line);
+  margin-top: 25px;
+  padding-top: 25px;
+}
+.rows p {
+  margin-top: 9px;
+}
+small {
+  display: block;
+  margin-bottom: 8px;
+}
+footer {
+  padding-top: 80px;
+}
+footer h2 {
+  font-size: clamp(46px, 6vw, 96px);
+}
+footer .buttons {
+  margin: 36px 0 85px;
+  flex-wrap: wrap;
+}
+.bottom {
+  border-top: 1px solid var(--line);
+  padding: 32px 0;
+  color: var(--text);
+  font-size: 15px;
+}
+body:has(dialog[open]) {
+  overflow: hidden;
+}
+dialog {
+  border: 0;
+  border-radius: 26px;
+  padding: 0;
+  width: min(92vw, 790px);
+  max-height: 90dvh;
+  background: var(--bg);
+  color: var(--ink);
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  background: #0e152674;
+  backdrop-filter: blur(6px);
+}
+.close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 3;
+}
+#case .cover {
+  border-radius: 0;
+  aspect-ratio: 1.6;
+}
+.case-copy {
+  padding: clamp(22px, 4vw, 44px);
+}
+#case h2 {
+  font-size: clamp(30px, 3vw, 44px);
+}
+#case p {
+  margin-top: 16px;
+  max-width: none;
+}
+#case .buttons {
+  margin-top: 26px;
+  flex-wrap: wrap;
+}
