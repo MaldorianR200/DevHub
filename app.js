@@ -208,6 +208,10 @@ function defaults() {
 const shift = $('#shift');
 const dimensions = $$('#wardrobe-options input');
 let kind, viewer, loading, unavailable = false, active = false, drag, frame;
+const framing = { scale: 1, x: 0, y: 0 };
+const minZoom = 0.6, maxZoom = 3.5;
+const touches = new Map();
+let zoomFrame;
 function freshSettings() {
   return { ...defaults(), layout: selectedLayout[kind], open: new Set() };
 }
@@ -262,6 +266,8 @@ function selectScene(id) {
   state[kind] = saved[kind][selectedLayout[kind]] ??= freshSettings();
   cancelAnimationFrame(frame);
   drag = null;
+  touches.clear();
+  resetZoom();
   active = false;
   canvas.hidden = reset.hidden = true;
   poster.hidden = false;
@@ -272,14 +278,17 @@ function selectScene(id) {
   $('#controls').scrollTop = 0;
   syncControls();
   model.style.cursor = unavailable ? 'default' : '';
-  const hint = state[kind].layout === 'walkin'
-    ? 'Нажмите на ящик. Потяните фон для поворота.'
+  const action = state[kind].layout === 'walkin'
+    ? 'Нажмите на ящик.'
     : state[kind].layout === 'sliding'
-      ? 'Нажмите на центральные двери, чтобы раздвинуть их.'
-      : 'Нажмите на дверцу или ящик. Потяните фон для поворота.';
+      ? 'Нажмите на центральные двери.'
+      : 'Нажмите на дверцу или ящик.';
+  const zoomHint = matchMedia('(pointer: coarse)').matches
+    ? 'Меняйте масштаб двумя пальцами.' : 'Меняйте масштаб колёсиком мыши.';
+  const hint = action + ' Потяните фон для поворота. ' + zoomHint;
   if (!unavailable) $('.hint span').textContent = hint;
   model.setAttribute('aria-label', $('#scene-title').textContent + (unavailable ? '' :
-    '. Стрелки поворачивают сцену. ' + hint));
+    '. Стрелки поворачивают сцену, плюс и минус меняют масштаб. ' + hint));
   const changed = state[kind].open.size || Object.entries(defaults()).some(([k, v]) => state[kind][k] !== v);
   if (!unavailable && (large.open || changed)) interact();
 }
@@ -296,7 +305,7 @@ function load() {
   if (!loading)
     loading = new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = 'assets/viewer.js?v=2';
+      script.src = 'assets/viewer.js?v=3';
       script.onload = resolve;
       script.onerror = () => {
         script.remove();
@@ -314,7 +323,7 @@ function useSoftwareRenderer() {
   canvas.replaceWith(replacement);
   canvas = replacement;
   viewer?.dispose();
-  viewer = window.createViewer(canvas, true);
+  viewer = window.createViewer(canvas, true, framing);
   active = false;
 }
 function displayModel() {
@@ -333,7 +342,7 @@ async function interact(action) {
     if (unavailable || options !== state[kind]) return;
     if (!active) {
       try {
-        viewer ??= window.createViewer(canvas);
+        viewer ??= window.createViewer(canvas, false, framing);
         displayModel();
       } catch (error) {
         if (viewer?.software) throw error;
@@ -389,18 +398,71 @@ function rotate(x, y) {
   reset.hidden = false;
 }
 function resetView() {
+  resetZoom();
+  reset.hidden = true;
   if (!active) return;
   viewer.reset();
   viewer.draw();
-  reset.hidden = true;
 }
 function point(e) {
   const rect = model.getBoundingClientRect();
   return [2 * (e.clientX - rect.left) / rect.width - 1, 1 - 2 * (e.clientY - rect.top) / rect.height];
 }
+function resetZoom() {
+  cancelAnimationFrame(zoomFrame);
+  zoomFrame = null;
+  Object.assign(framing, { scale: 1, x: 0, y: 0 });
+}
+function zoomBy(factor, from, to = from) {
+  const scale = Math.max(minZoom, Math.min(maxZoom, framing.scale * factor));
+  const ratio = scale / framing.scale;
+  // Keep the point beneath the cursor or the middle of the pinch in place.
+  // At the default scale the whole scene fits again, with no residual pan.
+  const limit = Math.abs(scale - 1);
+  const bound = value => Math.max(-limit, Math.min(limit, value));
+  framing.x = bound(to[0] + (framing.x - from[0]) * ratio);
+  framing.y = bound(to[1] + (framing.y - from[1]) * ratio);
+  framing.scale = scale;
+  reset.hidden = false;
+  if (zoomFrame != null) return;
+  zoomFrame = requestAnimationFrame(() => {
+    zoomFrame = null;
+    if (active) viewer.draw();
+    else interact();
+  });
+}
+model.addEventListener('wheel', e => {
+  if (unavailable || !e.deltaY || e.ctrlKey || e.metaKey) return;
+  // At either limit the next wheel step can scroll the portfolio again.
+  if (!large.open && framing.scale === (e.deltaY > 0 ? minZoom : maxZoom)) return;
+  e.preventDefault();
+  const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? model.clientHeight : 1;
+  zoomBy(Math.exp(-e.deltaY * unit * 0.0016), point(e));
+}, { passive: false });
+function pinch() {
+  const [a, b] = touches.values();
+  return {
+    distance: Math.max(4, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)),
+    center: point({ clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2 }),
+  };
+}
+// Let a single finger scroll the homepage. Reserve two fingers for the model.
+model.addEventListener('touchstart', e => {
+  if (!unavailable && e.targetTouches.length > 1 && e.cancelable) e.preventDefault();
+}, { passive: false });
 model.addEventListener('pointerdown', e => {
-  if (e.button !== 0 || unavailable || drag) return;
+  if (e.button !== 0 || unavailable) return;
+  const touch = e.pointerType === 'touch';
+  if ((drag || touches.size) && !(touch && touches.size)) return;
   model.setPointerCapture(e.pointerId);
+  if (touch) {
+    touches.set(e.pointerId, e);
+    if (touches.size > 1) {
+      if (drag) drag.cancelled = true;
+      drag = null;
+      return;
+    }
+  }
   const start = point(e);
   drag = { id: e.pointerId, start, prev: start, x: e.clientX, y: e.clientY, shift: state[kind].shift };
   const gesture = drag;
@@ -408,6 +470,15 @@ model.addEventListener('pointerdown', e => {
 });
 model.addEventListener('pointermove', e => {
   if (unavailable) return;
+  if (touches.has(e.pointerId)) {
+    const before = touches.size === 2 && pinch();
+    touches.set(e.pointerId, e);
+    if (before) {
+      const after = pinch();
+      zoomBy(after.distance / before.distance, before.center, after.center);
+      return;
+    }
+  }
   if (!drag) {
     if (active && e.pointerType === 'mouse') {
       const type = viewer.pick(...point(e))?.userData.type;
@@ -421,6 +492,7 @@ model.addEventListener('pointermove', e => {
   const gesture = drag;
   const current = point(e);
   renderSoon(() => {
+    if (gesture.cancelled) return;
     if (gesture.part?.userData.type === 'move') {
       const distance = viewer.displacement(current[0] - gesture.start[0], current[1] - gesture.start[1]);
       moveObject(gesture.shift + distance);
@@ -431,6 +503,7 @@ model.addEventListener('pointermove', e => {
   });
 });
 model.addEventListener('pointerup', e => {
+  touches.delete(e.pointerId);
   if (drag?.id !== e.pointerId) return;
   const gesture = drag;
   drag = null;
@@ -438,10 +511,22 @@ model.addEventListener('pointerup', e => {
     if (gesture.part && gesture.part.userData.type !== 'move') togglePart(gesture.part.name);
   });
 });
-model.addEventListener('lostpointercapture', e => {
-  if (drag?.id === e.pointerId) drag = null;
-});
+function cancelPointer(e) {
+  touches.delete(e.pointerId);
+  if (drag?.id === e.pointerId) {
+    drag.cancelled = true;
+    drag = null;
+  }
+}
+model.addEventListener('pointercancel', cancelPointer);
+model.addEventListener('lostpointercapture', cancelPointer);
 model.addEventListener('keydown', e => {
+  if (unavailable || e.ctrlKey || e.metaKey) return;
+  if (['+', '=', '-'].includes(e.key)) {
+    e.preventDefault();
+    zoomBy(e.key === '-' ? 1 / 1.2 : 1.2, [0, 0]);
+    return;
+  }
   const step = { ArrowRight: [-0.16, 0], ArrowLeft: [0.16, 0], ArrowUp: [0, 0.13], ArrowDown: [0, -0.13] }[e.key];
   if (step || e.key === 'Home') e.preventDefault();
   if (step) interact(() => rotate(...step));

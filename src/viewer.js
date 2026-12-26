@@ -2,7 +2,7 @@ import * as T from 'three';
 import { makeRoom } from './models';
 import { softwareRenderer } from './software';
 
-function viewer(canvas, software = false) {
+function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
   const attributes = { alpha: true, antialias: true, preserveDrawingBuffer: true };
   const context = !software && canvas.getContext('webgl2', attributes);
   const renderer = context
@@ -44,14 +44,15 @@ function viewer(canvas, software = false) {
     const centerZ = linear ? -0.86 : 0;
     const scale = linear ? 1.14 : kind === 'kitchen' ? 1
       : ['corner', 'walkin'].includes(settings.layout) ? 1.02 : 1.16;
-    camera.zoom = scale / (1 + Math.max(0, pitch - 0.415) * 0.42);
+    camera.zoom = framing.scale * scale / (1 + Math.max(0, pitch - 0.415) * 0.42);
     camera.position.set(
       10 * Math.sin(yaw) * Math.cos(pitch),
       height + 10 * Math.sin(pitch),
       centerZ + 10 * Math.cos(yaw) * Math.cos(pitch),
     );
     camera.lookAt(0, height, centerZ);
-    camera.updateProjectionMatrix();
+    // A 2×2 viewport expresses the offset in the same coordinates as ray picking.
+    camera.setViewOffset(2, 2, -framing.x, framing.y, 2, 2);
     renderer.render(scene, camera);
   }
   function size(width) {

@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const { pathToFileURL } = require('node:url');
 const { checkMobile } = require('./mobile.cjs');
+const { checkZoom } = require('./zoom.cjs');
 async function checkFurniture(page, scene) {
   await page.waitForSelector('canvas:visible');
   const image = () => page.evaluate(() => document.querySelector('canvas').toDataURL('image/jpeg', 0.4));
@@ -275,6 +276,7 @@ async function checkKitchens(page, choose) {
     console.log('Lost WebGL context OK');
     assert.deepEqual(errors, []);
     await checkMobile(browser);
+    await checkZoom(browser);
     const fallback = await browser.newPage();
     await fallback.addInitScript(() => {
       const original = HTMLCanvasElement.prototype.getContext;
