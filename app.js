@@ -203,12 +203,13 @@ const saved = { kitchen: {}, wardrobe: {} };
 const state = {};
 function defaults() {
   if (kind === 'wardrobe') return { width: 3650, height: 2700, depth: 800, finish: 'graphite', shift: 800, drawers: 3 };
-  return { finish: 'mixed', worktop: 'white', backsplash: 'light', shift: selectedLayout.kitchen === 'island' ? 650 : 40 };
+  return { finish: 'mixed', worktop: 'white', backsplash: 'light', sizes: null,
+    shift: selectedLayout.kitchen === 'island' ? 650 : 40 };
 }
 const shift = $('#shift');
 const dimensions = $$('#wardrobe-options input');
 let kind, viewer, loading, unavailable = false, active = false, drag, frame;
-const framing = { scale: 1, x: 0, y: 0, view: 'default' };
+const framing = { scale: 1, x: 0, y: 0, view: 'default', measure: false, module: null };
 const minZoom = 0.6, maxZoom = 3.5;
 const touches = new Map();
 let zoomFrame, noticeTimer, painting = false, brush = 'sage', loadFailed = false;
@@ -249,11 +250,103 @@ function stepHistory(direction) {
 for (const direction of ['undo', 'redo']) $('#' + direction).onclick = () => stepHistory(direction);
 large.addEventListener('keydown', e => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+  if (e.target.type === 'number') return;
   const key = e.key.toLowerCase();
   if (!['z', 'y', 'я', 'н'].includes(key)) return;
   e.preventDefault();
   stepHistory(e.shiftKey || key === 'y' || key === 'н' ? 'redo' : 'undo');
 });
+const sizePanel = $('#kitchen-size'), moduleList = $('#module-list'), sizeRows = $('#size-rows');
+function selection(id) {
+  framing.module = id;
+  if (id) {
+    painting = false;
+    framing.measure = true;
+  }
+  syncControls();
+  if (active) viewer.draw();
+}
+function measure(show) {
+  framing.measure = show;
+  if (!show) framing.module = null;
+  syncControls();
+  if (active) viewer.draw();
+  else interact();
+}
+$('#measure').onclick = () => measure(!framing.measure);
+sizePanel.ontoggle = () => {
+  if (!large.open || kind !== 'kitchen') return;
+  if (sizePanel.open) measure(true);
+  else if (framing.module) selection(null);
+};
+$('#size-one').onclick = () => selection(moduleList.value || 'base0');
+$('#size-all').onclick = $('#module-done').onclick = () => selection(null);
+moduleList.onchange = () => selection(moduleList.value);
+function resizeKitchen(input) {
+  if (!active || !Number.isFinite(input.valueAsNumber)) return;
+  const id = framing.module, key = input.dataset.size;
+  const plan = viewer.kitchenPlan(state.kitchen);
+  const field = (plan.modules[id]?.fields ?? plan.fields)[key];
+  const next = Math.min(field.max, Math.max(field.min, Math.round(input.valueAsNumber)));
+  if (next !== input.valueAsNumber) notice('Допустимый размер от ' + field.min + ' до ' + field.max + ' мм');
+  if (next !== field.value) {
+    edit('sizes', plan.change(id, key, next), input.type === 'range' ? input : null);
+  }
+  input.value = next;
+}
+function syncSizes(plan) {
+  const id = framing.module, selected = plan.modules[id];
+  $('#size-all').setAttribute('aria-pressed', String(!selected));
+  $('#size-one').setAttribute('aria-pressed', String(!!selected));
+  $('#module-options').hidden = !selected;
+  const layout = state.kitchen.layout;
+  if (moduleList.dataset.plan !== layout) {
+    moduleList.dataset.plan = layout;
+    moduleList.replaceChildren(...Object.entries(plan.modules).map(([key, m]) => new Option(m.title, key)));
+  }
+  if (selected) moduleList.value = id;
+  const fields = selected?.fields ?? plan.fields;
+  const target = layout + '-' + (id ?? 'all');
+  if (sizeRows.dataset.target !== target) {
+    sizeRows.dataset.target = target;
+    sizeRows.replaceChildren();
+    for (const [key, f] of Object.entries(fields)) {
+      const row = document.createElement('div');
+      row.innerHTML = '<div class="size-row"><span></span><div class="mm">' +
+        '<input type="number" inputmode="numeric" />мм</div></div><input type="range" />';
+      row.querySelector('span').textContent = f.label;
+      const [number, range] = row.querySelectorAll('input');
+      for (const input of [number, range]) {
+        input.dataset.size = key;
+        input.setAttribute('aria-label', f.label + ', мм');
+      }
+      number.onchange = () => {
+        if (number.value === '') number.value = range.value;
+        else resizeKitchen(number);
+      };
+      number.onkeydown = e => {
+        if (e.key === 'Enter') number.blur();
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          number.value = range.value;
+          number.blur();
+        }
+      };
+      range.oninput = () => resizeKitchen(range);
+      range.onchange = () => { timeline().group = null; };
+      sizeRows.append(row);
+    }
+  }
+  for (const input of sizeRows.querySelectorAll('input')) {
+    const f = fields[input.dataset.size];
+    input.min = f.min;
+    input.max = f.max;
+    if (input !== document.activeElement || input.type === 'range') input.value = f.value;
+  }
+  $('#size-note').textContent = selected && id !== 'block'
+    ? 'При изменении ширины соседние модули подстраиваются под длину ряда.'
+    : 'Введите размер в миллиметрах или передвиньте ползунок.';
+}
 function syncControls() {
   const kitchen = kind === 'kitchen';
   const options = state[kind];
@@ -264,6 +357,11 @@ function syncControls() {
     b.setAttribute('aria-pressed', String(b.dataset.layout === options.layout));
   }
   $('#wardrobe-options').hidden = kitchen;
+  sizePanel.hidden = !kitchen;
+  $('#measure').setAttribute('aria-checked', String(framing.measure));
+  $('#module-done').hidden = !framing.module;
+  const plan = kitchen && active ? viewer.kitchenPlan(options) : null;
+  if (plan) syncSizes(plan);
   $('#worktop-options').hidden = !kitchen;
   $('#undo').disabled = !timeline().undo.length;
   $('#redo').disabled = !timeline().redo.length;
@@ -283,8 +381,8 @@ function syncControls() {
   $('#object-label').textContent = kitchen ? 'Сдвинуть чашу' : 'Сдвинуть пуф';
   // On a wall worktop the bowl stays between the hob and the sink.
   const onIsland = options.layout === 'island';
-  shift.min = kitchen ? (onIsland ? -420 : -440) : -1550;
-  shift.max = kitchen ? (onIsland ? 1090 : 540) : 820;
+  shift.min = kitchen ? plan?.minShift ?? (onIsland ? -420 : -440) : -1550;
+  shift.max = kitchen ? plan?.maxShift ?? (onIsland ? 1090 : 540) : 820;
   for (const input of [shift, ...dimensions]) {
     if (input !== shift && kitchen) continue;
     input.value = options[input.id];
@@ -316,6 +414,8 @@ function syncControls() {
 }
 function selectScene(id) {
   kind = id;
+  framing.module = null;
+  $('#measurements').hidden = true;
   state[kind] = saved[kind][selectedLayout[kind]] ??= freshSettings();
   timeline().group = null;
   painting = false;
@@ -356,6 +456,7 @@ function syncHint() {
     ? 'Сдвигайте увеличенную сцену двумя пальцами.'
     : 'Удерживайте Shift и перетаскивайте увеличенную сцену мышью.';
   const text = loadFailed ? 'Модель не загрузилась. Нажмите «Настроить» ещё раз.' :
+    framing.module ? 'Нажмите на модуль, чтобы изменить его размеры.' :
     painting ? 'Нажмите на дверцу или ящик, чтобы изменить отделку.' :
     framing.scale > 1 ? pan : model.dataset.hint;
   if ($('.hint span').textContent !== text) $('.hint span').textContent = text;
@@ -382,7 +483,7 @@ function load() {
       loadFailed = false;
       syncHint();
       const script = document.createElement('script');
-      script.src = 'assets/viewer.js?v=4';
+      script.src = 'assets/viewer.js?v=5';
       script.onload = resolve;
       script.onerror = () => {
         script.remove();
@@ -456,6 +557,10 @@ function edit(key, value, group) {
   remember(group);
   if (clear) options.accents = {};
   options[key] = value;
+  if (key === 'sizes') {
+    const plan = viewer.kitchenPlan(options);
+    options.shift = Math.max(plan.minShift, Math.min(plan.maxShift, options.shift));
+  }
   syncControls();
   renderSoon(() => {
     viewer.rebuild();
@@ -464,11 +569,16 @@ function edit(key, value, group) {
 }
 for (const b of $$('[data-paint]')) b.onclick = () => {
   painting = b.dataset.paint === 'one';
+  if (painting && framing.module) selection(null);
   model.style.cursor = '';
   syncControls();
 };
 $('#paint-done').onclick = () => $('[data-paint=all]').click();
 large.addEventListener('cancel', e => {
+  if (framing.module) {
+    e.preventDefault();
+    selection(null);
+  }
   if (painting) {
     e.preventDefault();
     $('#paint-done').click();
@@ -536,7 +646,7 @@ $('#snapshot').onclick = () => interact(() => {
   try {
     viewer.size(1500, true);
     viewer.draw();
-    download.href = canvas.toDataURL('image/png');
+    download.href = viewer.png();
     download.click();
   } catch {
     notice('Не удалось сохранить снимок');
@@ -648,7 +758,7 @@ model.addEventListener('pointermove', e => {
     if (gesture.pan) {
       zoomBy(1, gesture.prev, current);
       gesture.prev = current;
-    } else if (gesture.part?.userData.type === 'move') {
+    } else if (!framing.module && gesture.part?.userData.type === 'move') {
       const distance = viewer.displacement(current[0] - gesture.start[0], current[1] - gesture.start[1]);
       moveObject(gesture.shift + distance, gesture.group);
     } else {
@@ -663,7 +773,11 @@ model.addEventListener('pointerup', e => {
   const gesture = drag;
   drag = null;
   if (!gesture.moved && !gesture.pan) interact(() => {
-    if (gesture.part && gesture.part.userData.type !== 'move') {
+    if (framing.module) {
+      const id = viewer.moduleAt(...gesture.start);
+      if (id) selection(id);
+      else notice('Нажмите на модуль кухни');
+    } else if (gesture.part && gesture.part.userData.type !== 'move') {
       if (painting) paintPart(gesture.part.name);
       else togglePart(gesture.part.name);
     } else if (painting) notice('Выберите дверцу или ящик');
@@ -728,6 +842,12 @@ function enlarge() {
 $('#enlarge').onclick = enlarge;
 large.onclose = () => {
   painting = false;
+  framing.module = null;
+  if (framing.measure) {
+    framing.measure = false;
+    if (active) viewer.draw();
+  }
+  sizePanel.open = false;
   model.style.cursor = '';
   $('#home').append($('#showroom'));
   syncControls();

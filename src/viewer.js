@@ -1,6 +1,8 @@
 import * as T from 'three';
 import { makeRoom } from './models';
 import { softwareRenderer } from './software';
+import { dimensionLines } from './measurements';
+import { kitchenPlan } from './dimensions';
 
 function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
   const attributes = { alpha: true, antialias: true, preserveDrawingBuffer: true };
@@ -27,6 +29,7 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
   scene.add(sky, sun, sun.target);
   const materials = new Map();
   const ray = new T.Raycaster();
+  const overlay = document.querySelector('#measurements');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let kind, yaw, pitch, model, settings, animation;
   const parts = () => model.children.filter(child => child.isGroup);
@@ -48,6 +51,12 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
     const flat = Math.max(0, 1 - pitch / 0.28, (pitch - 1) / (Math.PI / 2 - 1));
     const oblique = scale / (1 + Math.max(0, pitch - 0.415) * 0.42);
     camera.zoom = framing.scale * T.MathUtils.lerp(oblique, kind === 'kitchen' ? 1.23 : 1.31, flat);
+    const { min, max } = model.userData.plan.overall;
+    if (kind === 'kitchen') {
+      const k = Math.max(1, (max[0] - min[0]) / 4.84, max[1] / 2.8, (max[2] - min[2]) / 3.3);
+      camera.zoom /= k;
+    }
+    if (framing.measure) camera.zoom *= 0.84;
     for (const child of model.children) if (child.name === 'pendant') child.visible = pitch < 1.25;
     camera.position.set(
       10 * Math.sin(yaw) * Math.cos(pitch),
@@ -58,8 +67,23 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
     // A 2×2 viewport expresses the offset in the same coordinates as ray picking.
     camera.setViewOffset(2, 2, -framing.x, framing.y, 2, 2);
     renderer.render(scene, camera);
+    if (overlay) {
+      overlay.hidden = !framing.measure;
+      if (framing.measure) {
+        if (overlay.width !== canvas.width || overlay.height !== canvas.height) {
+          overlay.width = canvas.width;
+          overlay.height = canvas.height;
+        }
+        const plan = model.userData.plan;
+        const selected = plan.modules?.[framing.module];
+        dimensionLines(overlay, camera, selected ?? plan.overall, !!selected,
+          exportingImage ? 640 : Math.max(160, canvas.parentElement.clientWidth));
+      }
+    }
   }
+  let exportingImage = false;
   function size(width, exporting = false) {
+    exportingImage = exporting;
     const limit = context ? 1500 : exporting ? 1000 : 640;
     const w = Math.min(limit, Math.max(5, Math.round(width / 5) * 5));
     renderer.setSize(w, w * 0.8, false);
@@ -104,6 +128,30 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
     ray.setFromCamera({ x, y }, camera);
     const parent = ray.intersectObject(model, true).find(hit => hit.object.visible)?.object.parent;
     return parent?.userData.type ? parent : null;
+  }
+  function moduleAt(x, y) {
+    const part = pick(x, y);
+    if (part?.userData.moduleId) return part.userData.moduleId;
+    let closest = Infinity, result;
+    const box = new T.Box3(), hit = new T.Vector3();
+    for (const [id, bounds] of Object.entries(model.userData.plan.modules ?? {})) {
+      box.min.fromArray(bounds.min);
+      box.max.fromArray(bounds.max);
+      if (!ray.ray.intersectBox(box, hit)) continue;
+      const distance = hit.distanceTo(ray.ray.origin);
+      if (distance < closest) { result = id; closest = distance; }
+    }
+    return result;
+  }
+  function png() {
+    if (!framing.measure) return canvas.toDataURL('image/png');
+    const out = document.createElement('canvas');
+    out.width = canvas.width;
+    out.height = canvas.height;
+    const ctx = out.getContext('2d');
+    ctx.drawImage(canvas, 0, 0);
+    ctx.drawImage(overlay, 0, 0);
+    return out.toDataURL('image/png');
   }
   function toggle(target) {
     const items = parts().filter(p => p.userData.type === target || p.name === target);
@@ -157,7 +205,7 @@ function viewer(canvas, software = false, framing = { scale: 1, x: 0, y: 0 }) {
   }
   return {
     software: !context,
-    select, rebuild, pick, toggle, move, displacement,
+    select, rebuild, pick, toggle, move, displacement, moduleAt, png, kitchenPlan,
     isOpen: type => parts().filter(p => p.userData.type === type).every(p => settings.open.has(p.name)),
     draw,
     reset,

@@ -5,6 +5,7 @@ const { pathToFileURL } = require('node:url');
 const { checkMobile } = require('./mobile.cjs');
 const { checkZoom } = require('./zoom.cjs');
 const { checkEditor } = require('./editor.cjs');
+const { checkDimensions } = require('./dimensions.cjs');
 async function checkFurniture(page, scene) {
   await page.waitForSelector('canvas:visible');
   const image = () => page.evaluate(() => document.querySelector('canvas').toDataURL('image/jpeg', 0.4));
@@ -279,6 +280,7 @@ async function checkKitchens(page, choose) {
     await checkMobile(browser);
     await checkZoom(browser);
     await checkEditor(browser);
+    await checkDimensions(browser);
     const fallback = await browser.newPage();
     await fallback.addInitScript(() => {
       const original = HTMLCanvasElement.prototype.getContext;

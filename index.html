@@ -10,9 +10,9 @@
     />
     <link rel="icon" href="assets/mark.svg" />
 
-    <link rel="stylesheet" href="style.css?v=4" />
+    <link rel="stylesheet" href="style.css?v=5" />
     <link rel="stylesheet" href="print.css" media="print" />
-    <script defer src="app.js?v=4"></script>
+    <script defer src="app.js?v=5"></script>
   </head>
   <body>
     <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="symbols">
@@ -110,6 +110,8 @@
                 />
                 <canvas hidden aria-hidden="true"></canvas>
               </div>
+              <canvas id="measurements" role="img" hidden></canvas>
+              <button id="module-done" hidden><svg viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></svg>Готово</button>
               <i class="cross tl"></i><i class="cross tr"></i><i class="cross bl"></i><i class="cross br"></i>
               <button id="paint-done" hidden>
                 <svg viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></svg>Готово
@@ -325,6 +327,23 @@
       </div>
       <aside id="controls" aria-label="Настройки модели">
         <h2 id="scene-title">Кухня</h2>
+        <button id="measure" role="switch" aria-checked="false">
+          <svg viewBox="0 0 24 24"><path d="M2 16 16 2l6 6-14 14ZM6 12l3 3m0-6 2 2m1-5 3 3"/></svg>
+          Размеры на сцене <span></span>
+        </button>
+        <details id="kitchen-size">
+          <summary>Размеры кухни <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
+          <div class="choices" role="group" aria-label="Что изменить">
+            <button id="size-all" aria-pressed="true">Вся кухня</button>
+            <button id="size-one" aria-pressed="false">Модуль</button>
+          </div>
+          <div id="module-options" hidden>
+            <select id="module-list" aria-label="Модуль кухни"></select>
+            <p>Выберите модуль на модели или в списке.</p>
+          </div>
+          <div id="size-rows"></div>
+          <p id="size-note"></p>
+        </details>
         <div id="wardrobe-options" hidden>
           <h3>Размеры шкафа</h3>
           <label>Ширина <output for="width"></output>
