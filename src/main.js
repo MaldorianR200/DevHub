@@ -1,4 +1,5 @@
 import './portfolio/navigation.js';
+import './portfolio/rain.js';
 import { initCards } from './portfolio/cards.js';
 import { selectScene, enlarge } from './editor/controller.js';
 

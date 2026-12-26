@@ -1,0 +1,50 @@
+#rain {
+  --trail: #009967;
+  --tip: #006940;
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  user-select: none;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-around;
+  font: 600 15px/1.25 Consolas, monospace;
+  mask-image: linear-gradient(to right, #000, #000a 4%, #0002 8%, #0002 39%, #0005 46%, #0003 54%, #0003 92%, #000a 96%, #000);
+}
+.dark #rain {
+  --trail: #1aef8c;
+  --tip: #bbffdb;
+  --glow: 0 0 6px #22ff91;
+}
+#rain span {
+  animation: fall linear infinite;
+}
+#rain span::before {
+  content: attr(data-trail);
+  display: block;
+  white-space: pre;
+  background: linear-gradient(transparent, var(--trail));
+  background-clip: text;
+  color: transparent;
+}
+#rain span::after {
+  content: attr(data-tip);
+  color: var(--tip);
+  text-shadow: var(--glow);
+}
+#rain.paused span,
+body:has(dialog[open]) #rain span {
+  animation-play-state: paused;
+}
+@keyframes fall {
+  from { transform: translateY(-100%); }
+  to { transform: translateY(100vh); }
+}
+@media (max-width: 740px) {
+  #rain {
+    font-size: 13px;
+    mask-image: linear-gradient(to right, #000b, #0002 8%, #0002 80%, #000b);
+  }
+}

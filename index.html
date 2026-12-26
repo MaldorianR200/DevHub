@@ -10,16 +10,18 @@
     />
     <link rel="icon" href="assets/icons/mark.svg" />
 
-    <link rel="stylesheet" href="styles/base.css?v=11" />
+    <link rel="stylesheet" href="styles/base.css?v=12" />
+    <link rel="stylesheet" href="styles/rain.css" media="screen" />
     <link rel="stylesheet" href="styles/showroom.css?v=11" />
     <link rel="stylesheet" href="styles/portfolio.css?v=11" />
     <link rel="stylesheet" href="styles/editor.css?v=11" />
-    <link rel="stylesheet" href="styles/responsive.css?v=11" />
+    <link rel="stylesheet" href="styles/responsive.css?v=12" />
     <link rel="stylesheet" href="styles/sections.css?v=11" />
-    <link rel="stylesheet" href="styles/print.css" media="print" />
-    <script defer src="assets/js/app.js?v=11"></script>
+    <link rel="stylesheet" href="styles/print.css?v=12" media="print" />
+    <script defer src="assets/js/app.js?v=12"></script>
   </head>
   <body>
+    <div id="rain" aria-hidden="true"></div>
     <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="symbols">
       <symbol id="up-right" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13" /></symbol>
       <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v18m-7-7 7 7 7-7" /></symbol>
@@ -28,6 +30,8 @@
       </symbol>
       <symbol id="code" viewBox="0 0 24 24"><path d="m6.5 6-5 6 5 6m11-12 5 6-5 6M14 3l-4 18" /></symbol>
       <symbol id="moon" viewBox="0 0 24 24"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z" /></symbol>
+      <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" /></symbol>
+      <symbol id="play" viewBox="0 0 24 24"><path d="M6 4l13 8-13 8Z" /></symbol>
       <symbol id="sun" viewBox="0 0 24 24">
         <circle cx="12" cy="12" r="4" />
         <path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2" />
@@ -56,6 +60,7 @@
         ><a href="#experience">Опыт</a>
       </nav>
       <div class="actions">
+        <button id="rain-toggle" class="round" hidden></button>
         <button id="theme" class="round" aria-label="Включить тёмную тему">
           <svg><use href="#moon" /></svg>
         </button>

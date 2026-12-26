@@ -11,6 +11,23 @@ const { checkRows } = require('./rows.cjs');
 const { checkTypes } = require('./types.cjs');
 const { checkWardrobeTypes } = require('./wardrobe-types.cjs');
 const { checkDuplicates } = require('./duplicate.cjs');
+async function checkRain(page) {
+  const stream = page.locator('#rain span').first();
+  const state = () => stream.evaluate(el => getComputedStyle(el).animationPlayState);
+  assert.equal(await state(), 'paused');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  assert.equal(await state(), 'running');
+  const time = await stream.evaluate(el => el.getAnimations()[0].currentTime);
+  await page.waitForFunction(start => document.querySelector('#rain span').getAnimations()[0].currentTime > start, time);
+  await page.click('#rain-toggle');
+  assert.equal(await state(), 'paused');
+  await page.click('#rain-toggle');
+  assert.equal(await state(), 'running');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  assert.equal(await state(), 'paused');
+  console.log('Background animation OK');
+}
+
 async function checkFurniture(page, scene) {
   await page.waitForSelector('canvas:visible');
   const image = () => page.evaluate(() => document.querySelector('canvas').toDataURL('image/jpeg', 0.4));
@@ -154,6 +171,7 @@ async function checkKitchens(page, choose) {
     });
     await page.goto(pathToFileURL('index.html').href);
     await page.evaluate(() => document.fonts.ready);
+    await checkRain(page);
     assert.equal(await page.locator('.resume[download]').count(), 2);
     const file = await page.locator('.resume').first().getAttribute('href');
     assert.equal(await page.locator('#experience .resume').getAttribute('href'), file);
@@ -176,6 +194,7 @@ async function checkKitchens(page, choose) {
     await page.click('[data-filter="3d"]');
     assert.equal(await page.locator('.card:visible').count(), 2);
     await page.emulateMedia({ media: 'print' });
+    assert.equal(await page.isVisible('#rain'), false);
     assert.equal(await page.locator('.card:visible').count(), 5);
     assert.equal(await page.isVisible('#home'), false);
     await page.emulateMedia({ media: 'screen' });

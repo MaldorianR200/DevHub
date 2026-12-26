@@ -90,7 +90,7 @@
   nav {
     gap: 17px;
     font-size: 14px;
-    left: 44%;
+    left: 41%;
   }
   .actions {
     gap: 6px;
@@ -352,6 +352,9 @@
 }
 #large.static[open] { height: auto; grid-template-rows: 0 auto; }
 @media (max-width: 370px) {
+  .contact svg {
+    display: none;
+  }
   .switch button {
     padding-inline: 9px;
     gap: 4px;

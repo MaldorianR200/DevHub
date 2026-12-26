@@ -13,7 +13,7 @@
   --line: #cbd2df;
   --bg: white;
 }
-header, svg, br, .intro .buttons, #home, .tech, .filters, .cover, #about, .resume,
+#rain, header, svg, br, .intro .buttons, #home, .tech, .filters, .cover, #about, .resume,
 footer h2, footer img, .bottom, dialog {
   display: none !important;
 }
